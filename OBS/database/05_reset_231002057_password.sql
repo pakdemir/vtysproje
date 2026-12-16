@@ -1,0 +1,22 @@
+USE OBSDB;
+GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET XACT_ABORT ON;
+BEGIN TRANSACTION;
+
+UPDATE dbo.KULLANICI
+SET SifreHash = '$2a$11$Ksd7Q0Fjsp28jetxVpAWZ.s1K25RpSNYEhcFTbjEMqnGkfBQOGA3i',
+    MustChangePassword = 1
+WHERE KullaniciID = 5
+  AND KullaniciAdi = N'231002057'
+  AND Rol = 'Student';
+
+IF @@ROWCOUNT <> 1
+BEGIN
+    ROLLBACK TRANSACTION;
+    THROW 51050, N'Beklenen tam 1 KULLANICI satırı (KullaniciID=5, 231002057) güncellenemedi.', 1;
+END;
+
+COMMIT TRANSACTION;
+GO

@@ -1,0 +1,268 @@
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#1e293b;background:#f3f6fb;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fb;color:#1e293b}
+button{background:#155eef;border:0;border-radius:9px;color:#fff;padding:10px 15px;font:inherit;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s,opacity .15s}
+button:hover{background:#104ac0}
+button:disabled{opacity:.6;cursor:not-allowed}
+
+/* Giriş ekranı stilleri (korundu) */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(145deg,#eef4fc 0%,#f5f8fc 55%,#e8effa 100%)}
+.login-card{width:min(440px,100%);background:#ffffff;padding:34px 32px 26px;border-radius:16px;border:1px solid #e2e8f0;box-shadow:0 18px 48px rgba(15,41,74,0.10);display:grid;gap:22px}
+.login-header{text-align:center;display:grid;justify-items:center;gap:6px}
+.login-icon{width:56px;height:56px;border-radius:14px;background:linear-gradient(135deg,#1d4ed8,#2563eb);color:#ffffff;display:grid;place-items:center;box-shadow:0 8px 20px rgba(29,78,216,0.28);margin-bottom:6px}
+.login h1{font-size:21px;font-weight:800;letter-spacing:0.4px;color:#0f294a;margin:0}
+.login-subtitle{margin:0;font-size:13.5px;color:#52637a;font-weight:500}
+.login-form{display:grid;gap:15px}
+.login-field{display:grid;gap:6px}
+.login-field label{font-size:13px;font-weight:600;color:#243447}
+.login-field .req{color:#dc2626;margin-left:2px}
+.login-input-wrap{position:relative;display:flex;align-items:center}
+.login-field-icon{position:absolute;left:12px;color:#64748b;display:grid;place-items:center;pointer-events:none}
+.login-input-wrap input{width:100%;padding:11px 12px 11px 40px;border:1px solid #cbd5e1;border-radius:9px;font:inherit;font-size:14px;color:#0f172a;background:#f8fafc;transition:border-color .15s,box-shadow .15s,background-color .15s}
+.login-input-wrap input:focus{outline:none;border-color:#1d4ed8;background:#ffffff;box-shadow:0 0 0 3px rgba(29,78,216,0.14)}
+.login-alert{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1px solid #f87171;background:#fef2f2;color:#b91c1c;border-radius:9px;font-size:13.5px;font-weight:500;line-height:1.4}
+.login-alert svg{flex-shrink:0}
+.login-submit{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:#0f294a;color:#ffffff;padding:12px 16px;border-radius:9px;font-size:14.5px;font-weight:700;margin-top:2px;transition:background-color .15s}
+.login-submit:hover{background:#163a68}
+.login-quick{border-top:1px solid #e2e8f0;padding-top:16px;display:grid;gap:10px}
+.login-quick-title{margin:0;font-size:12.5px;font-weight:600;color:#64748b;text-align:center}
+.login-quick-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.login-quick-btn{background:#f8fafc;color:#1e3a5f;border:1px solid #cbd5e1;padding:9px 12px;border-radius:8px;font-size:13px;font-weight:600;transition:background-color .15s,border-color .15s}
+.login-quick-btn:hover{background:#eef4fc;border-color:#93c5fd;color:#0f294a}
+.login-footer{border-top:1px solid #edf2f7;padding-top:14px;text-align:center;font-size:11.5px;color:#64748b}
+.error{color:#b42318}
+.error-dev-details{background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:10px 12px;font-size:12px;color:#991b1b;text-align:left}
+.error-dev-details summary{cursor:pointer;font-weight:700;margin-bottom:6px}
+.error-dev-details pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;max-height:200px;overflow:auto}
+
+/* Ana panel düzeni */
+.layout{min-height:100vh;display:flex;background:#f3f6fb}
+.layout.sidebar-collapsed .sidebar{display:none}
+
+/* Sol menü (Koyu lacivert kurumsal sidebar) */
+.sidebar{width:274px;position:sticky;top:0;height:100vh;background:linear-gradient(180deg,#0f1f3d 0%,#0b1730 100%);color:#d9e2f2;display:flex;flex-direction:column;padding:20px 14px 14px;flex-shrink:0;border-right:1px solid rgba(255,255,255,.06);box-shadow:6px 0 24px rgba(10,22,45,.08)}
+.sidebar .brand{display:flex;align-items:center;gap:12px;padding:4px 8px 20px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,.10);color:#ffffff;text-decoration:none}
+.brand-mark{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#ffffff;box-shadow:0 6px 16px rgba(37,99,235,.35);flex-shrink:0}
+.brand-copy{display:grid;gap:2px}
+.brand-copy strong{font-size:12.5px;font-weight:800;letter-spacing:.55px;color:#ffffff}
+.brand-copy small{color:#9db2d1;font-size:11.5px;font-weight:500}
+.side-nav{display:flex;flex-direction:column;gap:3px;overflow-y:auto;flex:1;padding-right:2px}
+.nav-heading{margin:16px 10px 6px;color:#7f95b8;font-size:10.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase}
+.side-link{display:flex;align-items:center;gap:10px;min-height:38px;padding:8px 12px;border-radius:8px;color:#c7d3e8;font-size:13.5px;font-weight:500;text-decoration:none;transition:background-color .15s,color .15s}
+.side-link svg{flex-shrink:0;opacity:.82}
+.side-link:hover{background:rgba(255,255,255,.09);color:#ffffff}
+.side-link:hover svg{opacity:1}
+.side-link.active{background:#f1f5fb;color:#0f2140;font-weight:700;box-shadow:0 3px 10px rgba(7,15,34,.25)}
+.side-link.active svg{color:#1d4ed8;opacity:1}
+.sidebar-user{display:flex;align-items:center;gap:10px;border-top:1px solid rgba(255,255,255,.12);margin-top:14px;padding:14px 6px 2px}
+.user-avatar{width:36px;height:36px;flex:none;display:grid;place-items:center;border-radius:50%;background:#dbeafe;color:#17346c;font-size:13px;font-weight:800}
+.user-meta{display:grid;gap:2px;min-width:0;flex:1}
+.user-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#ffffff;font-size:13px;font-weight:700}
+.user-meta small{color:#9ab0d0;font-size:11.5px}
+.exit-icon{width:34px;height:34px;padding:0;display:grid;place-items:center;background:rgba(255,255,255,.06);color:#cbd5e1;border-radius:8px}
+.exit-icon:hover{background:rgba(239,68,68,.22);color:#fecaca}
+
+/* Sağ ana alan ve üst bar */
+.main-shell{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{height:64px;background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:10;box-shadow:0 1px 4px rgba(15,23,42,.03)}
+.topbar-left{display:flex;align-items:center;gap:14px;min-width:0}
+.hamburger-btn{width:38px;height:38px;padding:0;display:grid;place-items:center;background:#f8fafc;color:#334155;border:1px solid #e2e8f0;border-radius:9px;flex-shrink:0}
+.hamburger-btn:hover{background:#eef2f7;color:#0f172a}
+.breadcrumb{display:flex;align-items:center;gap:8px;font-size:13.5px;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.crumb-parent{color:#64748b;font-weight:500}
+.crumb-sep{color:#94a3b8;font-weight:600}
+.crumb-current{color:#0f2140;font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.topbar-right{display:flex;align-items:center;gap:16px;flex-shrink:0}
+.term-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#eff6ff;border:1px solid #bfdbfe;color:#1d4ed8;font-size:12.5px;font-weight:700}
+.term-badge svg{width:15px;height:15px}
+.topbar-user{display:flex;align-items:center;gap:10px;padding-left:14px;border-left:1px solid #e2e8f0}
+.topbar-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#0f294a,#1d4ed8);color:#ffffff;display:grid;place-items:center;font-size:12.5px;font-weight:800}
+.topbar-user-meta{display:grid;gap:1px}
+.topbar-user-meta strong{font-size:13px;color:#0f172a;line-height:1.2}
+.topbar-user-meta small{font-size:11.5px;color:#64748b;line-height:1.2}
+
+/* İçerik alanı */
+.content{padding:26px 28px 40px;max-width:1440px;width:100%;margin:0 auto;display:grid;gap:20px;align-content:start}
+
+/* Sayfa başlığı */
+.page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.page-title-wrap{display:flex;align-items:center;gap:14px}
+.page-icon{width:46px;height:46px;border-radius:12px;background:#eff6ff;border:1px solid #dbeafe;color:#1d4ed8;display:grid;place-items:center;flex-shrink:0}
+.page-icon svg{width:22px;height:22px}
+.page-header h1{margin:0;font-size:22px;font-weight:800;color:#0f2140;letter-spacing:-.2px}
+.page-desc{margin:4px 0 0;font-size:13.5px;color:#64748b}
+.page-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.page-actions button{display:inline-flex;align-items:center;gap:7px;padding:9px 14px;font-size:13.5px;border-radius:9px}
+.page-actions button svg{width:16px;height:16px}
+.btn-primary{background:#0f294a;color:#ffffff}
+.btn-primary:hover{background:#163a68}
+.btn-outline{background:#ffffff;color:#334155;border:1px solid #cbd5e1}
+.btn-outline:hover{background:#f8fafc;border-color:#94a3b8;color:#0f172a}
+.btn-pdf{background:#fef2f2;color:#b91c1c;border:1px solid #fecaca}
+.btn-pdf:hover{background:#fee2e2;border-color:#fca5a5}
+.btn-excel{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0}
+.btn-excel:hover{background:#d1fae5;border-color:#6ee7b7}
+.btn-danger{background:#dc2626;color:#ffffff}
+.btn-danger:hover{background:#b91c1c}
+.btn-sm{padding:6px 10px;font-size:12.5px;border-radius:7px}
+
+/* Özet kartları */
+.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.summary-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;box-shadow:0 2px 8px rgba(15,23,42,.04);display:grid;gap:8px}
+.summary-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.summary-label{font-size:11px;font-weight:800;letter-spacing:.06em;color:#64748b;text-transform:uppercase}
+.summary-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center}
+.summary-icon svg{width:17px;height:17px}
+.tone-blue{background:#eff6ff;color:#1d4ed8}
+.tone-indigo{background:#eef2ff;color:#4338ca}
+.tone-teal{background:#f0fdfa;color:#0f766e}
+.tone-amber{background:#fffbeb;color:#b45309}
+.summary-value{font-size:24px;font-weight:800;color:#0f2140;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.summary-sub{font-size:12.5px;color:#64748b}
+
+/* Filtre çubuğu */
+.filters{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;display:flex;align-items:end;gap:14px;flex-wrap:wrap;box-shadow:0 2px 8px rgba(15,23,42,.03)}
+.filters label{display:grid;gap:6px;min-width:200px;font-size:12.5px;font-weight:700;color:#334155}
+.filters input,.backup-select select{padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
+.filters input:focus,.backup-select select:focus{outline:none;border-color:#2563eb;background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+
+/* Kartlar ve hızlı erişim */
+.panel-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(15,23,42,.04);display:grid;gap:16px}
+.panel-card-head,.table-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.panel-card-head h2,.table-card-head h3{margin:0;font-size:15.5px;font-weight:700;color:#0f2140}
+.panel-chip{display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:#f1f5f9;color:#475569;font-size:12px;font-weight:700}
+.quick-links-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.quick-link-card{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid #e2e8f0;border-radius:11px;background:#f8fafc;text-decoration:none;color:inherit;transition:border-color .15s,background-color .15s,transform .15s}
+.quick-link-card:hover{border-color:#93c5fd;background:#eff6ff;transform:translateY(-1px)}
+.quick-link-icon{width:38px;height:38px;border-radius:10px;background:#ffffff;border:1px solid #dbeafe;color:#1d4ed8;display:grid;place-items:center;flex-shrink:0}
+.quick-link-card strong{display:block;font-size:14px;color:#0f2140;margin-bottom:4px}
+.quick-link-card p{margin:0;font-size:12.5px;color:#64748b;line-height:1.45}
+
+/* Tablo kartı ve rozetler */
+.table-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,.04);overflow:hidden}
+.table-card-head{padding:15px 20px;border-bottom:1px solid #edf2f7}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+thead th{text-align:left;padding:12px 16px;background:#f8fafc;color:#475569;font-size:11.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;border-bottom:1px solid #e2e8f0;white-space:nowrap}
+tbody td{padding:13px 16px;border-bottom:1px solid #f1f5f9;color:#1e293b;white-space:nowrap;vertical-align:middle}
+tbody tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#f8fafc}
+.cell-muted{color:#94a3b8}
+.cell-mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-weight:600;color:#0f294a}
+.cell-actions{display:flex;gap:6px;align-items:center}
+.empty{padding:32px;text-align:center;color:#64748b;margin:0;font-size:14px}
+
+.badge{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.35}
+.badge-code{background:#eef2ff;color:#1e40af;border:1px solid #c7d2fe;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;border-radius:7px}
+.badge-term{background:#f1f5f9;color:#334155;border:1px solid #e2e8f0}
+.badge-role{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+.day-mon{background:#dbeafe;color:#1e40af}
+.day-tue{background:#e0e7ff;color:#3730a3}
+.day-wed{background:#ccfbf1;color:#115e59}
+.day-thu{background:#fef3c7;color:#92400e}
+.day-fri{background:#f3e8ff;color:#6b21a8}
+.day-def{background:#f1f5f9;color:#334155}
+.grade-good{background:#dcfce7;color:#166534}
+.grade-mid{background:#dbeafe;color:#1e40af}
+.grade-warn{background:#fef3c7;color:#92400e}
+.grade-fail{background:#fee2e2;color:#991b1b}
+.grade-def{background:#f1f5f9;color:#334155}
+
+/* Uyarı, CSV ve yedekleme kartları */
+.error-banner{margin:0;padding:12px 16px;border-radius:10px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;font-size:13.5px;font-weight:600}
+.import-card h3{margin:0;font-size:14.5px;color:#0f2140}
+.import-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.backup-card{display:flex;align-items:end;gap:14px;flex-wrap:wrap}
+.backup-select{display:grid;gap:6px;min-width:260px;font-size:13px;font-weight:700;color:#334155}
+.backup-msg{margin:0;font-size:13.5px;font-weight:600;color:#0f294a}
+
+@media(max-width:1100px){.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.quick-links-grid{grid-template-columns:1fr}}
+@media(max-width:850px){.sidebar{width:236px}.topbar{padding:0 16px}.content{padding:20px 16px}.term-badge{display:none}}
+@media(max-width:640px){.layout{display:block}.sidebar{width:100%;position:static;height:auto;max-height:none;padding:12px}.side-nav{max-height:32vh}.topbar{position:static;height:auto;padding:12px 14px;flex-wrap:wrap}.summary-grid{grid-template-columns:1fr}.page-header{align-items:flex-start}}
+
+/* Öğrenci Bilgi Portalı (Ayrı Kabuk — StudentLayout) */
+.student-shell{background:#f0f5fa}
+.student-sidebar{width:286px;position:sticky;top:0;height:100vh;background:linear-gradient(180deg,#0c3559 0%,#082038 100%);color:#e2eef8;display:flex;flex-direction:column;padding:20px 15px 16px;flex-shrink:0;border-right:1px solid rgba(56,189,248,.18);box-shadow:6px 0 24px rgba(8,32,56,.12)}
+.student-brand{display:flex;align-items:center;gap:12px;padding:4px 6px 18px;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,.12);color:#ffffff;text-decoration:none}
+.student-brand-mark{width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#ffffff;box-shadow:0 6px 16px rgba(14,165,233,.35);flex-shrink:0}
+.student-id-card{background:rgba(255,255,255,.08);border:1px solid rgba(186,230,253,.20);border-radius:12px;padding:13px 14px;margin-bottom:14px;display:grid;gap:10px}
+.student-id-top{display:flex;align-items:center;gap:10px}
+.student-id-avatar{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#38bdf8,#2563eb);color:#ffffff;display:grid;place-items:center;font-size:14px;font-weight:800;flex-shrink:0}
+.student-id-main{min-width:0;display:grid;gap:4px}
+.student-id-main strong{font-size:13.5px;color:#ffffff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.student-no-pill{display:inline-flex;width:fit-content;padding:2px 8px;border-radius:999px;background:rgba(56,189,248,.18);color:#bae6fd;font-size:11.5px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}
+.student-id-meta{display:grid;gap:6px;padding-top:8px;border-top:1px solid rgba(255,255,255,.10)}
+.student-id-meta>div{display:flex;justify-content:space-between;gap:8px;font-size:12px}
+.student-id-meta small{color:#93c5fd;font-weight:600}
+.student-id-meta span{color:#f1f5f9;font-weight:600;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.student-nav-heading{margin:6px 10px 6px;color:#7dd3fc;font-size:10.5px;font-weight:800;letter-spacing:1.1px;text-transform:uppercase}
+.student-nav-link{display:flex;align-items:center;gap:10px;min-height:40px;padding:9px 12px;border-radius:9px;color:#d6e6f5;font-size:13.5px;font-weight:500;text-decoration:none;transition:background-color .15s,color .15s}
+.student-nav-link svg{flex-shrink:0;opacity:.85}
+.student-nav-link:hover{background:rgba(255,255,255,.10);color:#ffffff}
+.student-nav-link.active{background:#ffffff;color:#0c3559;font-weight:700;box-shadow:0 4px 12px rgba(8,32,56,.24)}
+.student-nav-link.active svg{color:#0284c7;opacity:1}
+.student-sidebar-footer{margin-top:auto;padding-top:12px;border-top:1px solid rgba(255,255,255,.12)}
+.student-logout-btn{width:100%;display:inline-flex;align-items:center;justify-content:center;gap:8px;background:rgba(255,255,255,.09);color:#e2e8f0;border:1px solid rgba(255,255,255,.12);padding:9px 12px;border-radius:9px;font-size:13px;font-weight:600}
+.student-logout-btn:hover{background:rgba(239,68,68,.24);border-color:rgba(248,113,113,.35);color:#fee2e2}
+.student-topbar{border-top:3px solid #0284c7}
+.student-term-badge{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#f0f9ff;border:1px solid #bae6fd;color:#0369a1;font-size:12.5px;font-weight:700}
+.student-term-badge svg{width:15px;height:15px}
+.student-topbar-avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(135deg,#0284c7,#1d4ed8);color:#ffffff;display:grid;place-items:center;font-size:12.5px;font-weight:800}
+.student-page-icon{background:#f0f9ff;border-color:#bae6fd;color:#0284c7}
+.student-summary-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.student-summary-5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.student-summary-val{font-size:21px}
+.transcript-terms{display:grid;gap:18px}
+.term-head-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.term-footer-bar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:12px 20px;background:#f8fafc;border-top:1px solid #e2e8f0;font-size:13px;color:#334155}
+.term-footer-bar strong{color:#0f2140}
+.badge-retake{margin-left:8px;background:#fef3c7;color:#92400e;border:1px solid #fde68a;font-size:11px;padding:2px 7px}
+@media(max-width:1280px){.student-summary-5{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:900px){.student-summary-5{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:640px){.student-summary-5{grid-template-columns:1fr}}
+.filters select{padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
+.profile-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.profile-forms-col{display:grid;gap:20px}
+.profile-dl{margin:0;display:grid;gap:12px}
+.profile-dl>div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-bottom:10px;border-bottom:1px solid #f1f5f9}
+.profile-dl>div:last-child{border-bottom:0;padding-bottom:0}
+.profile-dl dt{font-size:13px;font-weight:600;color:#64748b}
+.profile-dl dd{margin:0;font-size:13.5px;font-weight:700;color:#0f2140;text-align:right}
+.student-form{display:grid;gap:13px}
+.student-form label{display:grid;gap:6px;font-size:13px;font-weight:600;color:#334155}
+.student-form input{padding:10px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
+.student-form input:focus{outline:none;border-color:#0284c7;background:#ffffff;box-shadow:0 0 0 3px rgba(2,132,199,.14)}
+.success-banner{margin:0;padding:11px 14px;border-radius:9px;border:1px solid #86efac;background:#f0fdf4;color:#166534;font-size:13px;font-weight:600}
+.warning-banner{margin:0;padding:12px 16px;border-radius:10px;border:1px solid #fcd34d;background:#fffbeb;color:#92400e;font-size:13.5px;font-weight:600;line-height:1.45}
+.summary-value-text{font-size:16px;white-space:normal;line-height:1.3}
+.forbidden-card{text-align:center}
+.forbidden-icon{width:58px;height:58px;border-radius:15px;background:#fef2f2;border:1px solid #fecaca;color:#dc2626;display:grid;place-items:center;margin-bottom:4px}
+.forbidden-code{display:inline-block;padding:3px 10px;border-radius:999px;background:#fee2e2;color:#b91c1c;font-size:11.5px;font-weight:800;letter-spacing:.06em}
+.forbidden-actions{display:grid;gap:10px}
+.forbidden-link{text-decoration:none}
+.layout.sidebar-collapsed .student-sidebar{display:none}
+@media(max-width:980px){.profile-grid{grid-template-columns:1fr}.student-summary-3{grid-template-columns:1fr}}
+@media(max-width:640px){.student-sidebar{width:100%;position:static;height:auto}}
+.modal-backdrop{position:fixed;inset:0;background:rgba(15,33,64,.48);display:grid;place-items:center;padding:20px;z-index:1000}
+.modal-card{width:100%;max-width:680px;max-height:90vh;overflow:auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 20px 50px rgba(15,33,64,.24);padding:22px 24px;display:grid;gap:16px}
+.modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid #e2e8f0;padding-bottom:12px}
+.modal-head h3{margin:0;font-size:17px;color:#0f2140}
+.modal-sub{margin:4px 0 0;font-size:12.5px;color:#64748b}
+.modal-form{display:grid;gap:16px}
+.modal-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 16px}
+.modal-grid label{display:grid;gap:6px;font-size:12.5px;font-weight:600;color:#334155}
+.modal-grid input,.modal-grid select{padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
+.modal-grid input:focus,.modal-grid select:focus{outline:none;border-color:#2563eb;background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.14)}
+.modal-readonly{background:#f1f5f9 !important;color:#64748b !important;cursor:not-allowed}
+.modal-span-2{grid-column:1 / -1}
+.modal-actions{display:flex;justify-content:flex-end;gap:10px;border-top:1px solid #e2e8f0;padding-top:14px}
+.modal-actions-split{justify-content:space-between;align-items:center;flex-wrap:wrap}
+.modal-actions-right{display:flex;gap:10px;align-items:center}
+.modal-card-narrow{max-width:540px}
+.btn-password{background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe}
+.btn-password:hover{background:#dbeafe;border-color:#93c5fd;color:#1e3a8a}
+.pwd-rules{margin:0;padding:10px 14px 10px 28px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;font-size:12px;color:#64748b}
+.pwd-rules li.pwd-rule-ok{color:#15803d;font-weight:600}
+.modal-checkbox{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:600;color:#334155;cursor:pointer;user-select:none}
+.modal-checkbox input{width:16px;height:16px;accent-color:#0f294a;cursor:pointer}
+@media(max-width:640px){.modal-grid{grid-template-columns:1fr}.pwd-rules{grid-template-columns:1fr}}

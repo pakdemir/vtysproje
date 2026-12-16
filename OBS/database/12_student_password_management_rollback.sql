@@ -1,0 +1,30 @@
+-- Migration 12 Rollback:
+-- Not: SifreHash NULL olan kayıtlar varsa NOT NULL dönüşümü öncesinde bu satırların kontrol edilmesi gerekir.
+
+USE OBSDB;
+GO
+
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+SET XACT_ABORT ON;
+SET NOCOUNT ON;
+
+BEGIN TRANSACTION;
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_GUVENLIK_AUDIT_LOG_Olay_Tarih'
+      AND object_id = OBJECT_ID(N'dbo.GUVENLIK_AUDIT_LOG')
+)
+BEGIN
+    DROP INDEX IX_GUVENLIK_AUDIT_LOG_Olay_Tarih ON dbo.GUVENLIK_AUDIT_LOG;
+END;
+
+IF NOT EXISTS (SELECT 1 FROM dbo.KULLANICI WHERE SifreHash IS NULL)
+BEGIN
+    ALTER TABLE dbo.KULLANICI ALTER COLUMN SifreHash VARCHAR(256) NOT NULL;
+END;
+
+COMMIT TRANSACTION;
+GO
