@@ -9,36 +9,41 @@ import './style.css';
 const StudentApp = React.lazy(() => import('./StudentApp.jsx'));
 const StaffAdminApp = React.lazy(() => import('./StaffAdminApp.jsx'));
 
-// OBS'nin kendi origin'indeki eski PWA kayıtlarını temizle; başka portlara dokunma.
 if (location.origin === 'http://localhost:5273' && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.getRegistrations()
     .then(registrations => Promise.all(registrations.map(registration => registration.unregister())))
-    .catch(error => console.warn('OBS service worker temizliği başarısız:', error));
+    .catch(() => {});
   if ('caches' in window) {
     void caches.keys()
       .then(keys => Promise.all(keys.map(key => caches.delete(key))))
-      .catch(error => console.warn('OBS önbelleği temizlenemedi:', error));
+      .catch(() => {});
   }
 }
 
 function ChangePassword() {
-  const [cur, C] = useState(''), [nxt, N] = useState(''), [rep, R] = useState(''), [err, E] = useState(''), [saving, S] = useState(false), nav = useNavigate();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const nav = useNavigate();
   const auth = getAuthState();
   if (!isAuthenticated()) return <Navigate to="/giris" replace />;
   async function submit(e) {
-    e.preventDefault(); E('');
-    const validation = validateStudentPassword(nxt, rep);
-    if (!validation.valid) { E(validation.error); return; }
-    S(true);
+    e.preventDefault();
+    setError('');
+    const validation = validateStudentPassword(newPassword, confirmPassword);
+    if (!validation.valid) { setError(validation.error); return; }
+    setSaving(true);
     try {
-      const r = await api.post('/auth/sifre-degistir', { mevcutSifre: cur, yeniSifre: nxt });
+      const r = await api.post('/auth/sifre-degistir', { mevcutSifre: currentPassword, yeniSifre: newPassword });
       setAuthSession({ ...auth, token: r.data?.token || auth.token, mustChangePassword: false });
       nav(auth.rol === 'Student' ? '/ogrenci' : '/', { replace: true });
     } catch (ex) {
-      if (!ex.response || ex.code === 'ECONNABORTED' || ex.response.status >= 500) E('Sunucuya bağlanılamadı. Lütfen daha sonra tekrar deneyin.');
-      else if (ex.response.status === 401) E('Mevcut parola hatalı.');
-      else E(ex.response.data?.hata || 'Parola güncellenemedi.');
-    } finally { S(false); }
+      if (!ex.response || ex.code === 'ECONNABORTED' || ex.response.status >= 500) setError('Sunucuya bağlanılamadı. Lütfen daha sonra tekrar deneyin.');
+      else if (ex.response.status === 401) setError('Mevcut parola hatalı.');
+      else setError(ex.response.data?.hata || 'Parola güncellenemedi.');
+    } finally { setSaving(false); }
   }
   return <main className="login">
     <section className="login-card" aria-label="İlk Giriş Parola Değiştirme">
@@ -50,17 +55,17 @@ function ChangePassword() {
       <form className="login-form" onSubmit={submit}>
         <div className="login-field">
           <label htmlFor="cp-current">Mevcut Parola <span className="req" aria-hidden="true">*</span></label>
-          <div className="login-input-wrap"><input id="cp-current" type="password" required autoComplete="current-password" value={cur} onChange={e => C(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
+          <div className="login-input-wrap"><input id="cp-current" type="password" required autoComplete="current-password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
         </div>
         <div className="login-field">
           <label htmlFor="cp-new">Yeni Parola <span className="req" aria-hidden="true">*</span></label>
-          <div className="login-input-wrap"><input id="cp-new" type="password" required minLength={8} autoComplete="new-password" value={nxt} onChange={e => N(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
+          <div className="login-input-wrap"><input id="cp-new" type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
         </div>
         <div className="login-field">
           <label htmlFor="cp-repeat">Yeni Parola (Tekrar) <span className="req" aria-hidden="true">*</span></label>
-          <div className="login-input-wrap"><input id="cp-repeat" type="password" required minLength={8} autoComplete="new-password" value={rep} onChange={e => R(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
+          <div className="login-input-wrap"><input id="cp-repeat" type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} style={{ paddingLeft: '12px' }} /></div>
         </div>
-        {err && <div className="login-alert" role="alert"><span>{err}</span></div>}
+        {error && <div className="login-alert" role="alert"><span>{error}</span></div>}
         <button type="submit" className="login-submit" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Parolayı Güncelle ve Devam Et'}</button>
       </form>
       <div className="login-quick">
@@ -115,7 +120,7 @@ class ErrorBoundary extends React.Component {
   componentDidCatch(error, info) {
     const stack = info?.componentStack || '';
     this.setState({ componentStack: stack });
-    console.error('OBS arayüz hatası:', error?.message || error, stack, error);
+    if (import.meta.env?.DEV) console.error('OBS arayüz hatası:', error?.message || error, stack);
   }
   render() {
     if (!this.state.error) return this.props.children;

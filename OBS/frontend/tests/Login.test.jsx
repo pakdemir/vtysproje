@@ -35,7 +35,6 @@ describe('Login ekranı', () => {
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toBe(LOGIN_HELPER_MESSAGE);
     expect(alert.getAttribute('aria-live')).toBe('polite');
-    // Butonun hemen altında yer aldığını doğrula
     expect(submitBtn.nextElementSibling).toBe(alert);
   });
 
@@ -77,21 +76,17 @@ describe('Login ekranı', () => {
     const passwordInput = screen.getByLabelText(/Parola/i);
     const submitBtn = screen.getByRole('button', { name: /Sisteme Giriş Yap/i });
 
-    // 1) Parola boş gönder -> mesaj görünür
     fireEvent.change(usernameInput, { target: { value: '231002057' } });
     fireEvent.click(submitBtn);
     expect(screen.getByRole('alert').textContent).toBe(LOGIN_HELPER_MESSAGE);
 
-    // 2) Parola alanına yazmaya başlayınca gizlenir
     fireEvent.change(passwordInput, { target: { value: 'A' } });
     expect(screen.queryByRole('alert')).toBeNull();
 
-    // 3) Tekrar boş bırakıp gönder -> mesaj görünür
     fireEvent.change(passwordInput, { target: { value: '' } });
     fireEvent.click(submitBtn);
     expect(screen.getByRole('alert').textContent).toBe(LOGIN_HELPER_MESSAGE);
 
-    // 4) Kullanıcı adını değiştirince gizlenir
     fireEvent.change(usernameInput, { target: { value: '231002058' } });
     expect(screen.queryByRole('alert')).toBeNull();
   });

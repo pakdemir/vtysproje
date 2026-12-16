@@ -1,9 +1,3 @@
--- Migration 12:
--- 1) dbo.KULLANICI.SifreHash alanını şifresiz (ilk giriş / sıfırlanmış) öğrenciler için NULL kabul edecek şekilde günceller.
--- 2) dbo.KULLANICI üzerinde MustChangePassword, OgrenciID, AdSoyad ve TokenVersion kolonlarının varlığını güvence altına alır.
--- 3) Yönetici şifre güncelleme / sıfırlama denetim kayıtları için dbo.GUVENLIK_AUDIT_LOG tablosu ve indeksini güvence altına alır.
--- Idempotent: tekrar çalıştırılabilir.
-
 USE OBSDB;
 GO
 
@@ -14,7 +8,6 @@ SET NOCOUNT ON;
 
 BEGIN TRANSACTION;
 
--- 1) SifreHash alanını NULL yapılabilir hale getir (şifre sıfırlama ve şifresiz ilk durum için)
 IF EXISTS (
     SELECT 1
     FROM INFORMATION_SCHEMA.COLUMNS
@@ -27,7 +20,6 @@ BEGIN
     ALTER TABLE dbo.KULLANICI ALTER COLUMN SifreHash VARCHAR(256) NULL;
 END;
 
--- 2) MustChangePassword alanı yoksa ekle
 IF COL_LENGTH(N'dbo.KULLANICI', N'MustChangePassword') IS NULL
 BEGIN
     ALTER TABLE dbo.KULLANICI
@@ -35,19 +27,16 @@ BEGIN
             CONSTRAINT DF_KULLANICI_MustChangePassword DEFAULT (0);
 END;
 
--- 3) OgrenciID alanı yoksa ekle
 IF COL_LENGTH(N'dbo.KULLANICI', N'OgrenciID') IS NULL
 BEGIN
     ALTER TABLE dbo.KULLANICI ADD OgrenciID INT NULL;
 END;
 
--- 4) AdSoyad alanı yoksa ekle
 IF COL_LENGTH(N'dbo.KULLANICI', N'AdSoyad') IS NULL
 BEGIN
     ALTER TABLE dbo.KULLANICI ADD AdSoyad NVARCHAR(100) NULL;
 END;
 
--- 5) TokenVersion alanı yoksa ekle
 IF COL_LENGTH(N'dbo.KULLANICI', N'TokenVersion') IS NULL
 BEGIN
     ALTER TABLE dbo.KULLANICI
@@ -55,7 +44,6 @@ BEGIN
             CONSTRAINT DF_KULLANICI_TokenVersion DEFAULT (1);
 END;
 
--- 6) GUVENLIK_AUDIT_LOG tablosu yoksa oluştur
 IF OBJECT_ID(N'dbo.GUVENLIK_AUDIT_LOG', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.GUVENLIK_AUDIT_LOG (
@@ -73,7 +61,6 @@ BEGIN
     );
 END;
 
--- 7) Denetim kayıtlarının olay tipine ve tarihe göre hızlı sorgulanması için indeks
 IF NOT EXISTS (
     SELECT 1
     FROM sys.indexes

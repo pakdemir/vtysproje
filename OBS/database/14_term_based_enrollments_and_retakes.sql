@@ -1,10 +1,3 @@
--- Migration 14:
--- 1) dbo.DERS_KAYIT tablosuna dönem bazlı kayıt ve ders tekrarı desteği için DonemID kolonu ve FK ekler.
--- 2) Mevcut benzersiz kısıtı (OgrenciID, DersID) yerine dönem bazlı (OgrenciID, DersID, DonemID) benzersiz indeksi ile günceller.
--- 3) trg_DersKayit_InsteadOfInsert tetikleyicisini aynı dönemde mükerrer kaydı engelleyip farklı dönemde ders tekrarına izin verecek şekilde günceller.
--- 4) dbo.sp_NotOrtalamasi saklı yordamını DonemID ve BasariNotu desteğiyle günceller.
--- Idempotent: tekrar çalıştırılabilir.
-
 USE OBSDB;
 GO
 
@@ -13,14 +6,12 @@ SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
 
--- 1) DERS_KAYIT.DonemID kolonu
 IF COL_LENGTH(N'dbo.DERS_KAYIT', N'DonemID') IS NULL
 BEGIN
     ALTER TABLE dbo.DERS_KAYIT ADD DonemID INT NULL;
 END;
 GO
 
--- 2) FK_DK_DONEM
 IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_DK_DONEM')
 BEGIN
     ALTER TABLE dbo.DERS_KAYIT
@@ -28,7 +19,6 @@ BEGIN
 END;
 GO
 
--- 2.5) Varsa eski filtered indeksi kaldır ve harf notu tetikleyicisini QUOTED_IDENTIFIER ON ile yenile
 IF EXISTS (
     SELECT 1
     FROM sys.indexes
@@ -74,7 +64,6 @@ BEGIN
 END;
 GO
 
--- 3) Mevcut DonemID IS NULL satırlarını en uygun mevcut dönemle doldur (mevcut verilere zarar vermeden)
 UPDATE dk
 SET dk.DonemID = COALESCE(
     (
@@ -93,7 +82,6 @@ FROM dbo.DERS_KAYIT dk
 WHERE dk.DonemID IS NULL;
 GO
 
--- 4) Eski (OgrenciID, DersID) tekil kısıtını kaldırıp dönem bazlı (OgrenciID, DersID, DonemID) tekillik ekle
 IF EXISTS (
     SELECT 1
     FROM sys.key_constraints
@@ -129,7 +117,6 @@ BEGIN
 END;
 GO
 
--- Harf notu hesaplama tetikleyicisini QUOTED_IDENTIFIER ON ile yenile
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -176,7 +163,6 @@ BEGIN
 END;
 GO
 
--- 5) Mükerrer ders kaydı tetikleyicisini aynı dönem bazlı (farklı dönemde ders tekrarına izin veren) yapıya güncelle
 CREATE OR ALTER TRIGGER dbo.trg_DersKayit_InsteadOfInsert
 ON dbo.DERS_KAYIT
 INSTEAD OF INSERT
@@ -252,7 +238,6 @@ BEGIN
 END;
 GO
 
--- 6) sp_NotOrtalamasi: DonemID ve BasariNotu alanları + tekrar derslerinde en güncel dönem esaslı sıralama
 CREATE OR ALTER PROCEDURE dbo.sp_NotOrtalamasi
     @OgrenciID INT
 AS

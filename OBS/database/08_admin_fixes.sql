@@ -4,7 +4,6 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 
--- 1. DONEM tablosuna AkademikYil kolonu ekle (mevcut dönemler için Yil ile tutarlı doldur)
 IF COL_LENGTH(N'dbo.DONEM', N'AkademikYil') IS NULL
 BEGIN
     ALTER TABLE dbo.DONEM ADD AkademikYil nvarchar(12) NULL;
@@ -21,7 +20,6 @@ UPDATE dbo.DONEM
 SET AkademikYil = CONCAT(Yil, N'-', Yil + 1)
 WHERE AkademikYil IS NULL OR LTRIM(RTRIM(AkademikYil)) = N'';
 
--- 2. OGRENCI tablosunda YALNIZCA boş (NULL / '' / '—') alanları test verisiyle doldur; dolu gerçek verilere dokunma
 DECLARE @FilledEmail int = 0, @FilledPhone int = 0, @FilledAddress int = 0, @FilledSinif int = 0;
 
 UPDATE dbo.OGRENCI

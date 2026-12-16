@@ -1,7 +1,6 @@
 import React from 'react';
 import axios from 'axios';
 
-// Token localStorage'da TUTULMAZ; oturum bellekte (in-memory) ve sunucu HttpOnly cookie (obs_auth) ile yönetilir.
 const emptyAuthState = () => ({
   authenticated: false,
   token: null,

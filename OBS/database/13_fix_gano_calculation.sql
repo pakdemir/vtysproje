@@ -1,11 +1,3 @@
--- Migration 13:
--- dbo.sp_NotOrtalamasi saklı yordamını gerçek kredi ağırlıklı GANO kurallarına göre düzeltir:
--- 1) Henüz kesinleşmiş notu olmayan dersler GANO pay ve paydasına dahil edilmez.
--- 2) Hiç kesinleşmiş notu olmayan öğrencilerde yanıltıcı 0.00 yerine NULL döner.
--- 3) Vize ve Final notu dolu olup HarfNotu NULL kalmış olası kayıtlarda %40 Vize + %60 Final kuralıyla harf notunu türetir.
--- 4) Aynı ders için birden fazla kayıt bulunması halinde (ders tekrarı) yalnızca en güncel kesinleşmiş kayıt GANO'ya dahil edilir.
--- 5) NotlandirilmisDersSayisi, HesaplananKredi ve Sinif alanlarını da döndürür.
-
 USE OBSDB;
 GO
 
@@ -119,7 +111,6 @@ BEGIN
     CROSS JOIN GanoIstatistik gi
     WHERE o.OgrenciID = @OgrenciID;
 
-    -- Tablo 2: Ders Detayları
     SELECT
         dk.KayitID,
         d.DersID,

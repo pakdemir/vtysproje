@@ -35,6 +35,14 @@ function formatDonemLabel(d) {
   return `${ay} ${yar}`;
 }
 
+function downloadBlob(blob, filename) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 function getBreadcrumbs(pathname, panelLabel) {
   if (pathname === '/') return [panelLabel, 'Ana Sayfa'];
   if (pathname.startsWith('/rapor/')) {
@@ -272,11 +280,7 @@ function Report({ meta, bolumler = [], donemler = [] }) {
     try {
       const payload = type === 'transkript' && gano ? data.map(row => ({ OgrenciNo: gano.OgrenciNo, OgrenciAdSoyad: gano.OgrenciAdSoyad, GANO: gano.GANO, ...row })) : data;
       const r = await api.post('/export/' + f, payload, { responseType: 'blob' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(r.data);
-      a.download = `${type}.${f}`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      downloadBlob(r.data, `${type}.${f}`);
     } catch {
       E('Dosya oluşturulamadı.');
     }
@@ -592,11 +596,7 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
     E('');
     try {
       const r = await api.get(`/crud/${slug}/export-csv`, { responseType: 'blob' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(r.data);
-      a.download = `${slug}.csv`;
-      a.click();
-      URL.revokeObjectURL(a.href);
+      downloadBlob(r.data, `${slug}.csv`);
     } catch {
       E('CSV dışa aktarma başarısız oldu.');
     }
@@ -999,18 +999,6 @@ function Users() {
         </div>
       </div>
     )}
-
-    {passwordModalStudent && session.isAdmin && (
-      <StudentPasswordModal
-        student={passwordModalStudent}
-        onClose={() => setPasswordModalStudent(null)}
-        onSuccess={(message) => {
-          setPasswordModalStudent(null);
-          E('');
-          setOkMsg(message);
-        }}
-      />
-    )}
   </>;
 }
 
@@ -1132,15 +1120,4 @@ function Backup() {
       {err && <p className="error-banner" role="alert">{err}</p>}
     </article>
   </>;
-}
-
-function NotFoundPage() {
-  return <article className="panel-card" role="alert">
-    <div className="panel-card-head">
-      <h2>404 — Sayfa bulunamadı</h2>
-      <span className="panel-chip">Kaldırılan veya geçersiz adres</span>
-    </div>
-    <p className="page-desc">Aradığınız sayfa bulunamadı veya sistemden kaldırılmıştır.</p>
-    <div><Link className="btn-primary" style={{ display: 'inline-flex', padding: '10px 16px', borderRadius: '9px', textDecoration: 'none', fontWeight: 700 }} to="/">Ana Sayfaya Dön</Link></div>
-  </article>;
 }

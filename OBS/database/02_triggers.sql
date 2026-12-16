@@ -1,7 +1,4 @@
-﻿-- ============================================================================
--- 02_triggers.sql — OBSDB Tetikleyicileri (Tekrar çalıştırılabilir / CREATE OR ALTER)
--- Kurallar: THROW yerine RAISERROR(..., 16, 1) ve QUOTED_IDENTIFIER ON kullanılır.
--- ============================================================================
+﻿
 
 USE OBSDB;
 GO
@@ -10,7 +7,6 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
--- 1) Harf notu otomatik hesaplama (AFTER INSERT, UPDATE ON DERS_KAYIT)
 CREATE OR ALTER TRIGGER dbo.trg_DersKayit_HarfNotuHesapla
 ON dbo.DERS_KAYIT
 AFTER INSERT, UPDATE
@@ -36,7 +32,6 @@ BEGIN
 END;
 GO
 
--- 2) Aynı dönemde mükerrer ders kaydını engelleme, farklı dönemde ders tekrarına izin verme (INSTEAD OF INSERT)
 CREATE OR ALTER TRIGGER dbo.trg_DersKayit_InsteadOfInsert
 ON dbo.DERS_KAYIT
 INSTEAD OF INSERT
@@ -105,7 +100,6 @@ BEGIN
 END;
 GO
 
--- 3) KayitTarihi koruma tetikleyicisi (AFTER UPDATE ON DERS_KAYIT)
 CREATE OR ALTER TRIGGER dbo.trg_DERS_KAYIT_Update
 ON dbo.DERS_KAYIT
 AFTER UPDATE
@@ -131,7 +125,6 @@ BEGIN
 END;
 GO
 
--- 4) Aktif dönem silme koruma tetikleyicisi (INSTEAD OF DELETE ON DONEM)
 CREATE OR ALTER TRIGGER dbo.trg_DONEM_Delete
 ON dbo.DONEM
 INSTEAD OF DELETE
@@ -151,7 +144,6 @@ BEGIN
 END;
 GO
 
--- 5) Öğrenci silme ve loglama (INSTEAD OF DELETE ON OGRENCI)
 CREATE OR ALTER TRIGGER dbo.trg_Ogrenci_InsteadOfDelete
 ON dbo.OGRENCI
 INSTEAD OF DELETE
@@ -189,7 +181,6 @@ BEGIN
 END;
 GO
 
--- 6) Ders kaydı silme loglama (AFTER DELETE ON DERS_KAYIT)
 CREATE OR ALTER TRIGGER dbo.trg_DersKayit_AfterDelete
 ON dbo.DERS_KAYIT
 AFTER DELETE
@@ -213,7 +204,6 @@ BEGIN
 END;
 GO
 
--- 7) Ders silme loglama (AFTER DELETE ON DERS)
 CREATE OR ALTER TRIGGER dbo.trg_Ders_AfterDelete
 ON dbo.DERS
 AFTER DELETE
@@ -234,7 +224,6 @@ BEGIN
 END;
 GO
 
--- 8) Akademisyen, Fakülte, Bölüm, Dönem, Ders Programı silme loglama tetikleyicileri
 CREATE OR ALTER TRIGGER dbo.trg_AKADEMISYEN_Sil ON dbo.AKADEMISYEN AFTER DELETE AS
 BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'AKADEMISYEN',AkademisyenID,CONCAT(Ad,N' ',Soyad),COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
 GO

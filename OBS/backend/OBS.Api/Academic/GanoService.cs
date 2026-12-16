@@ -221,8 +221,6 @@ public sealed class GanoCalculationService
             })
             .ToList();
 
-        // Ders tekrarı kuralı: aynı DersID için birden fazla kesinleşmiş not varsa
-        // yalnızca en güncel (Yil DESC, Yariyil DESC, KayitTarihi DESC, KayitID DESC) kesinleşmiş kayıt GANO'ya dahil edilir.
         var gradedByCourse = resolved
             .Where(x => x.EffectiveLetter is not null && x.Record.Kredi > 0)
             .GroupBy(x => x.Record.DersID)
@@ -289,7 +287,6 @@ public sealed class GanoCalculationService
             })
             .ToList();
 
-        // Dönem bazlı gruplama ve kümülatif GANO hesabı
         var termGroups = new List<TermTranscriptGroup>();
         var runningLatestByCourse = new Dictionary<int, TranscriptCourseItem>();
 

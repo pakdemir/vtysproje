@@ -44,7 +44,6 @@ describe('formatGanoDisplay', () => {
       { KayitID: 3, DersID: 2, Kredi: 4, HarfNotu: 'BB', Yil: 2025, Yariyil: 1 },
       { KayitID: 4, DersID: 3, Kredi: 5, HarfNotu: null, Yil: 2026, Yariyil: 1 }
     ]);
-    // (3*4.0 + 4*3.0) / 7 = 24 / 7 = 3.43
     expect(out.gano).toBe(3.43);
     expect(out.gradedCredits).toBe(7);
     expect(out.gradedCount).toBe(2);

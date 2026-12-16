@@ -1,11 +1,3 @@
--- Migration 11:
--- 1) Korunan 3 öğrencinin (Yaren Naz Bildik, Halime Sude Pakdemir, Sümeyye Doğan) e-posta güncellemesi
---    (Ayça Melek Kurt ID=66 e-postası kullanıcı teyidi beklendiği için bilinçli olarak değiştirilmez.)
--- 2) Korunan 4 öğrenci dışındaki 16 öğrencinin 231002 önekli 9 haneli benzersiz numaralara güncellenmesi
---    ve bağlı KULLANICI.KullaniciAdi kayıtlarının parola hash'ine dokunmadan senkronize edilmesi.
--- Tam yedek: C:\OBS\Yedekler\OBSDB_pre_student_updates_20261213.bak
--- Geri alma: C:\OBS\Yedekler\11_student_email_and_number_updates_rollback.sql
-
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
@@ -24,7 +16,6 @@ VALUES
     (69, N'halime.pakdemir@ogr.duzce.edu.tr'),
     (70, N'sumeyye.dogan@ogr.duzce.edu.tr');
 
--- E-posta benzersizlik ön kontrolü
 IF EXISTS (
     SELECT 1
     FROM @EmailUpdates u
@@ -58,13 +49,11 @@ VALUES
     (37, '231002074'),
     (38, '231002075');
 
--- Korunan 4 öğrenciden hiçbiri numara güncelleme listesinde olmamalı
 IF EXISTS (SELECT 1 FROM @NoUpdates WHERE OgrenciID IN (66, 68, 69, 70))
 BEGIN
     THROW 51002, 'Korunan 4 öğrencinin numarası değiştirilemez.', 1;
 END
 
--- Öğrenci numarası benzersizlik ön kontrolü (OGRENCI ve KULLANICI)
 IF EXISTS (
     SELECT 1
     FROM @NoUpdates u
@@ -83,7 +72,6 @@ BEGIN
     THROW 51004, 'Hedef öğrenci numaralarından biri KULLANICI tablosunda zaten mevcut.', 1;
 END
 
--- 1) 3 korunan öğrencinin e-postasını güncelle (Ayça ID=66 hariç)
 UPDATE o
 SET o.Email = u.YeniEmail
 FROM dbo.OGRENCI o
@@ -91,7 +79,6 @@ JOIN @EmailUpdates u ON u.OgrenciID = o.OgrenciID;
 
 DECLARE @GuncellenenEmail INT = @@ROWCOUNT;
 
--- 2) 16 öğrencinin numarasını güncelle
 UPDATE o
 SET o.OgrenciNo = u.YeniOgrenciNo
 FROM dbo.OGRENCI o
@@ -99,7 +86,6 @@ JOIN @NoUpdates u ON u.OgrenciID = o.OgrenciID;
 
 DECLARE @GuncellenenOgrenciNo INT = @@ROWCOUNT;
 
--- 3) Bağlı KULLANICI.KullaniciAdi senkronizasyonu (SifreHash'e dokunulmaz)
 UPDATE k
 SET k.KullaniciAdi = u.YeniOgrenciNo
 FROM dbo.KULLANICI k

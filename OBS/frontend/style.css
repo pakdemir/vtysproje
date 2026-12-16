@@ -5,7 +5,6 @@ button{background:#155eef;border:0;border-radius:9px;color:#fff;padding:10px 15p
 button:hover{background:#104ac0}
 button:disabled{opacity:.6;cursor:not-allowed}
 
-/* Giriş ekranı stilleri (korundu) */
 .login{min-height:100vh;display:grid;place-items:center;padding:24px 16px;background:linear-gradient(145deg,#eef4fc 0%,#f5f8fc 55%,#e8effa 100%)}
 .login-card{width:min(440px,100%);background:#ffffff;padding:34px 32px 26px;border-radius:16px;border:1px solid #e2e8f0;box-shadow:0 18px 48px rgba(15,41,74,0.10);display:grid;gap:22px}
 .login-header{text-align:center;display:grid;justify-items:center;gap:6px}
@@ -35,11 +34,9 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .error-dev-details summary{cursor:pointer;font-weight:700;margin-bottom:6px}
 .error-dev-details pre{margin:0;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;max-height:200px;overflow:auto}
 
-/* Ana panel düzeni */
 .layout{min-height:100vh;display:flex;background:#f3f6fb}
 .layout.sidebar-collapsed .sidebar{display:none}
 
-/* Sol menü (Koyu lacivert kurumsal sidebar) */
 .sidebar{width:274px;position:sticky;top:0;height:100vh;background:linear-gradient(180deg,#0f1f3d 0%,#0b1730 100%);color:#d9e2f2;display:flex;flex-direction:column;padding:20px 14px 14px;flex-shrink:0;border-right:1px solid rgba(255,255,255,.06);box-shadow:6px 0 24px rgba(10,22,45,.08)}
 .sidebar .brand{display:flex;align-items:center;gap:12px;padding:4px 8px 20px;margin-bottom:8px;border-bottom:1px solid rgba(255,255,255,.10);color:#ffffff;text-decoration:none}
 .brand-mark{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;background:linear-gradient(135deg,#2563eb,#1d4ed8);color:#ffffff;box-shadow:0 6px 16px rgba(37,99,235,.35);flex-shrink:0}
@@ -62,7 +59,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .exit-icon{width:34px;height:34px;padding:0;display:grid;place-items:center;background:rgba(255,255,255,.06);color:#cbd5e1;border-radius:8px}
 .exit-icon:hover{background:rgba(239,68,68,.22);color:#fecaca}
 
-/* Sağ ana alan ve üst bar */
 .main-shell{flex:1;min-width:0;display:flex;flex-direction:column}
 .topbar{height:64px;background:#ffffff;border-bottom:1px solid #e2e8f0;padding:0 28px;display:flex;align-items:center;justify-content:space-between;gap:16px;position:sticky;top:0;z-index:10;box-shadow:0 1px 4px rgba(15,23,42,.03)}
 .topbar-left{display:flex;align-items:center;gap:14px;min-width:0}
@@ -81,10 +77,8 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .topbar-user-meta strong{font-size:13px;color:#0f172a;line-height:1.2}
 .topbar-user-meta small{font-size:11.5px;color:#64748b;line-height:1.2}
 
-/* İçerik alanı */
 .content{padding:26px 28px 40px;max-width:1440px;width:100%;margin:0 auto;display:grid;gap:20px;align-content:start}
 
-/* Sayfa başlığı */
 .page-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .page-title-wrap{display:flex;align-items:center;gap:14px}
 .page-icon{width:46px;height:46px;border-radius:12px;background:#eff6ff;border:1px solid #dbeafe;color:#1d4ed8;display:grid;place-items:center;flex-shrink:0}
@@ -106,7 +100,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .btn-danger:hover{background:#b91c1c}
 .btn-sm{padding:6px 10px;font-size:12.5px;border-radius:7px}
 
-/* Özet kartları */
 .summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
 .summary-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:18px 20px;box-shadow:0 2px 8px rgba(15,23,42,.04);display:grid;gap:8px}
 .summary-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -120,13 +113,11 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .summary-value{font-size:24px;font-weight:800;color:#0f2140;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .summary-sub{font-size:12.5px;color:#64748b}
 
-/* Filtre çubuğu */
 .filters{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;display:flex;align-items:end;gap:14px;flex-wrap:wrap;box-shadow:0 2px 8px rgba(15,23,42,.03)}
 .filters label{display:grid;gap:6px;min-width:200px;font-size:12.5px;font-weight:700;color:#334155}
 .filters input,.backup-select select,.backup-select input{padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
 .filters input:focus,.backup-select select:focus,.backup-select input:focus{outline:none;border-color:#2563eb;background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 
-/* Kartlar ve hızlı erişim */
 .panel-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(15,23,42,.04);display:grid;gap:16px}
 .panel-card-head,.table-card-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .panel-card-head h2,.table-card-head h3{margin:0;font-size:15.5px;font-weight:700;color:#0f2140}
@@ -138,7 +129,6 @@ button:disabled{opacity:.6;cursor:not-allowed}
 .quick-link-card strong{display:block;font-size:14px;color:#0f2140;margin-bottom:4px}
 .quick-link-card p{margin:0;font-size:12.5px;color:#64748b;line-height:1.45}
 
-/* Tablo kartı ve rozetler */
 .table-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 2px 8px rgba(15,23,42,.04);overflow:hidden}
 .table-card-head{padding:15px 20px;border-bottom:1px solid #edf2f7}
 .tablewrap{overflow-x:auto}
@@ -168,7 +158,6 @@ tbody tr:hover{background:#f8fafc}
 .grade-fail{background:#fee2e2;color:#991b1b}
 .grade-def{background:#f1f5f9;color:#334155}
 
-/* Uyarı, CSV ve yedekleme kartları */
 .error-banner{margin:0;padding:12px 16px;border-radius:10px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;font-size:13.5px;font-weight:600}
 .import-card h3{margin:0;font-size:14.5px;color:#0f2140}
 .import-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -180,7 +169,6 @@ tbody tr:hover{background:#f8fafc}
 @media(max-width:850px){.sidebar{width:236px}.topbar{padding:0 16px}.content{padding:20px 16px}.term-badge{display:none}}
 @media(max-width:640px){.layout{display:block}.sidebar{width:100%;position:static;height:auto;max-height:none;padding:12px}.side-nav{max-height:32vh}.topbar{position:static;height:auto;padding:12px 14px;flex-wrap:wrap}.summary-grid{grid-template-columns:1fr}.page-header{align-items:flex-start}}
 
-/* Öğrenci Bilgi Portalı (Ayrı Kabuk — StudentLayout) */
 .student-shell{background:#f0f5fa}
 .student-sidebar{width:286px;position:sticky;top:0;height:100vh;background:linear-gradient(180deg,#0c3559 0%,#082038 100%);color:#e2eef8;display:flex;flex-direction:column;padding:20px 15px 16px;flex-shrink:0;border-right:1px solid rgba(56,189,248,.18);box-shadow:6px 0 24px rgba(8,32,56,.12)}
 .student-brand{display:flex;align-items:center;gap:12px;padding:4px 6px 18px;margin-bottom:14px;border-bottom:1px solid rgba(255,255,255,.12);color:#ffffff;text-decoration:none}

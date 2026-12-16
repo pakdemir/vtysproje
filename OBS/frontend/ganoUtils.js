@@ -1,6 +1,5 @@
 export const NO_GRADE_MESSAGE = 'Not bilgisi bulunamadı';
 
-// sp_NotOrtalamasi ve trg_DersKayit_HarfNotuHesapla ile birebir aynı katsayı ölçeği
 export const LETTER_GRADE_COEFFICIENTS = Object.freeze({
   AA: 4.0,
   BA: 3.5,
@@ -37,8 +36,6 @@ export function resolveLetterGrade(storedLetter, vizeNotu, finalNotu) {
   return null;
 }
 
-// sp_NotOrtalamasi ile birebir aynı kredi ağırlıklı GANO formülü:
-// GANO = SUM(Kredi * Katsayi) / SUM(Kredi); tekrar edilen derslerde en güncel kesinleşmiş kayıt alınır.
 export function calculateGano(courses = []) {
   if (!Array.isArray(courses) || courses.length === 0) {
     return { gano: null, gradedCredits: 0, gradedCount: 0 };

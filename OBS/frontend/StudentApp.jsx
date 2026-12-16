@@ -466,6 +466,12 @@ function formatScore(v) {
   return v === null || v === undefined || v === '' ? <span className="cell-muted">—</span> : Number(v).toFixed(2);
 }
 
+function renderCourseStatus(row) {
+  const tone = row.Durum === 'Geçti' ? 'grade-good' : row.Durum === 'Kaldı' ? 'grade-fail' : 'grade-def';
+  const label = row.Durum || (row.HarfNotu ? (row.HarfNotu === 'FF' ? 'Kaldı' : 'Geçti') : 'Not Girilmedi');
+  return <span className={`badge ${tone}`}>{label}</span>;
+}
+
 export function StudentGrades({ apiClient = api } = {}) {
   const [rows, setRows] = useState([]);
   const [donemler, setDonemler] = useState([]);
@@ -598,11 +604,7 @@ export function StudentGrades({ apiClient = api } = {}) {
                   <td>{formatScore(r.BasariNotu)}</td>
                   <td>{renderCell('HarfNotu', r.HarfNotu)}</td>
                   <td>{formatScore(r.Katsayi)}</td>
-                  <td>
-                    <span className={`badge ${r.Durum === 'Geçti' ? 'grade-good' : r.Durum === 'Kaldı' ? 'grade-fail' : 'grade-def'}`}>
-                      {r.Durum || (r.HarfNotu ? (r.HarfNotu === 'FF' ? 'Kaldı' : 'Geçti') : 'Not Girilmedi')}
-                    </span>
-                  </td>
+                  <td>{renderCourseStatus(r)}</td>
                 </tr>
               ))}
             </tbody>
@@ -659,11 +661,7 @@ export function StudentTranscript({ apiClient = api } = {}) {
       <td>{formatScore(r.BasariNotu)}</td>
       <td>{renderCell('HarfNotu', r.HarfNotu)}</td>
       <td>{formatScore(r.Katsayi)}</td>
-      <td>
-        <span className={`badge ${r.Durum === 'Geçti' ? 'grade-good' : r.Durum === 'Kaldı' ? 'grade-fail' : 'grade-def'}`}>
-          {r.Durum || (r.HarfNotu ? (r.HarfNotu === 'FF' ? 'Kaldı' : 'Geçti') : 'Not Girilmedi')}
-        </span>
-      </td>
+      <td>{renderCourseStatus(r)}</td>
     </tr>
   ));
 

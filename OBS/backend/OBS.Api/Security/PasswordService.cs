@@ -7,7 +7,6 @@ public sealed record PasswordPolicyResult(bool IsValid, string? ErrorMessage);
 
 public static class PasswordService
 {
-    // Sabit maliyetli zamanlama eşitlemesi (kullanıcı adı taramasına karşı)
     private static readonly string DummyBcryptHash = BCrypt.Net.BCrypt.HashPassword("ObsDummyTimingGuard#2026");
 
     public static string NormalizeUsername(string? value) =>
@@ -44,7 +43,6 @@ public static class PasswordService
         }
         catch
         {
-            // Yalnızca zamanlama eşitlemesi için kullanılır.
         }
     }
 

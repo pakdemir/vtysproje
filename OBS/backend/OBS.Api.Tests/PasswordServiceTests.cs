@@ -8,10 +8,10 @@ public sealed class PasswordServiceTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("Abc1234")]      // 7 karakter
-    [InlineData("parola123")]    // büyük harf yok
-    [InlineData("PAROLA123")]    // küçük harf yok
-    [InlineData("ParolaTest")]   // rakam yok
+    [InlineData("Abc1234")]
+    [InlineData("parola123")]
+    [InlineData("PAROLA123")]
+    [InlineData("ParolaTest")]
     public void ValidateNewPassword_RejectsWeakPasswords(string? candidate)
     {
         var result = PasswordService.ValidateNewPassword(candidate);

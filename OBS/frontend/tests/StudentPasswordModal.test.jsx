@@ -60,14 +60,12 @@ describe('StudentPasswordModal', () => {
     const confirmInput = screen.getByLabelText(/Yeni Şifre \(Tekrar\)/i);
     const saveBtn = screen.getByRole('button', { name: /Şifreyi Kaydet/i });
 
-    // Zayıf şifre
     fireEvent.change(pwdInput, { target: { value: 'zayif' } });
     fireEvent.change(confirmInput, { target: { value: 'zayif' } });
     fireEvent.click(saveBtn);
     expect(mockApi.put).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toMatch(/en az 8 karakter/i);
 
-    // Eşleşmeyen şifre
     fireEvent.change(pwdInput, { target: { value: 'GucluParola1' } });
     fireEvent.change(confirmInput, { target: { value: 'FarkliParola1' } });
     fireEvent.click(saveBtn);

@@ -5,42 +5,42 @@ import { api, setAuthSession } from './api.jsx';
 export const LOGIN_HELPER_MESSAGE = 'Şifrenizi yöneticinizle iletişime geçerek güncelleyebilirsiniz.';
 
 export function Login({ apiClient = api, onNavigate } = {}) {
-  const [n, N] = useState('');
-  const [p, P] = useState('');
-  const [error, E] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const routerNavigate = useNavigate();
   const nav = onNavigate || routerNavigate;
 
-  function fillCredentials(username, password) {
-    N(username);
-    P(password);
-    E('');
+  function fillCredentials(nextUsername, nextPassword) {
+    setUsername(nextUsername);
+    setPassword(nextPassword);
+    setError('');
   }
 
   function handleUsernameChange(e) {
-    N(e.target.value);
-    if (error) E('');
+    setUsername(e.target.value);
+    if (error) setError('');
   }
 
   function handlePasswordChange(e) {
-    P(e.target.value);
-    if (error) E('');
+    setPassword(e.target.value);
+    if (error) setError('');
   }
 
   async function submit(e) {
     e.preventDefault();
-    E('');
+    setError('');
 
-    const trimmedUsername = n.trim();
-    if (!p || !trimmedUsername) {
-      E(LOGIN_HELPER_MESSAGE);
+    const trimmedUsername = username.trim();
+    if (!password || !trimmedUsername) {
+      setError(LOGIN_HELPER_MESSAGE);
       return;
     }
 
     setSubmitting(true);
     try {
-      const r = await apiClient.post('/auth/login', { kullaniciAdi: trimmedUsername, sifre: p });
+      const r = await apiClient.post('/auth/login', { kullaniciAdi: trimmedUsername, sifre: password });
       setAuthSession({
         token: r.data.token,
         kullanici: r.data.kullanici || '',
@@ -53,13 +53,13 @@ export function Login({ apiClient = api, onNavigate } = {}) {
       else nav('/');
     } catch (err) {
       if (!err.response || err.code === 'ECONNABORTED' || err.response.status >= 500) {
-        E('Sunucuya bağlanılamadı. Lütfen daha sonra tekrar deneyin.');
+        setError('Sunucuya bağlanılamadı. Lütfen daha sonra tekrar deneyin.');
       } else if (err.response.status === 401 || err.response.data?.code === 'AUTH_FAILED') {
-        E(LOGIN_HELPER_MESSAGE);
+        setError(LOGIN_HELPER_MESSAGE);
       } else if (err.response.status === 429 || err.response.data?.code === 'RATE_LIMITED') {
-        E(err.response.data?.hata || 'Çok fazla giriş denemesi yapıldı. Lütfen kısa süre sonra tekrar deneyin.');
+        setError(err.response.data?.hata || 'Çok fazla giriş denemesi yapıldı. Lütfen kısa süre sonra tekrar deneyin.');
       } else {
-        E(`Giriş isteği işlenemedi (HTTP ${err.response.status}).`);
+        setError(`Giriş isteği işlenemedi (HTTP ${err.response.status}).`);
       }
     } finally {
       setSubmitting(false);
@@ -94,7 +94,7 @@ export function Login({ apiClient = api, onNavigate } = {}) {
               type="text"
               autoComplete="username"
               placeholder="Kullanıcı adınızı giriniz"
-              value={n}
+              value={username}
               onChange={handleUsernameChange}
             />
           </div>
@@ -114,7 +114,7 @@ export function Login({ apiClient = api, onNavigate } = {}) {
               type="password"
               autoComplete="current-password"
               placeholder="Parolanızı giriniz"
-              value={p}
+              value={password}
               onChange={handlePasswordChange}
             />
           </div>

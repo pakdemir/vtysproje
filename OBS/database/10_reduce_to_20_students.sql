@@ -61,17 +61,14 @@ INSERT INTO @DeleteIds (OgrenciID)
 VALUES (3),(4),(5),(6),(7),(10),(12),(13),(16),(17),(18),(19),(22),(24),(25),
        (27),(28),(30),(33),(34),(35),(36),(39),(40),(41),(42),(61),(62),(63),(64),(65);
 
--- Korunan 4 öğrenciye asla dokunulmadığını doğrula
 IF EXISTS (SELECT 1 FROM @DeleteIds WHERE OgrenciID IN (66, 68, 69, 70))
     THROW 55001, N'Korunan 4 öğrenciden biri silme listesinde; işlem iptal edildi.', 1;
 
--- 1. Alt kayıtlar: DERS_KAYIT
 DELETE dk
 FROM dbo.DERS_KAYIT dk
 JOIN @DeleteIds d ON d.OgrenciID = dk.OgrenciID;
 DECLARE @DelDersKayit int = @@ROWCOUNT;
 
--- 2. Bağlı kullanıcı yetkileri: KULLANICI_YETKI
 DELETE ky
 FROM dbo.KULLANICI_YETKI ky
 JOIN dbo.KULLANICI k ON k.KullaniciID = ky.KullaniciID
@@ -79,20 +76,17 @@ JOIN @DeleteIds d ON d.OgrenciID = k.OgrenciID
 WHERE k.Rol = 'Student';
 DECLARE @DelYetki int = @@ROWCOUNT;
 
--- 3. Bağlı öğrenci hesapları: KULLANICI (Rol = 'Student')
 DELETE k
 FROM dbo.KULLANICI k
 JOIN @DeleteIds d ON d.OgrenciID = k.OgrenciID
 WHERE k.Rol = 'Student';
 DECLARE @DelKullanici int = @@ROWCOUNT;
 
--- 4. Öğrenci kayıtları: OGRENCI
 DELETE o
 FROM dbo.OGRENCI o
 JOIN @DeleteIds d ON d.OgrenciID = o.OgrenciID;
 DECLARE @DelOgrenci int = @@ROWCOUNT;
 
--- Son durum güvenceleri
 DECLARE @RemainingOgrenci int = (SELECT COUNT(*) FROM dbo.OGRENCI);
 DECLARE @ProtectedOk int = (SELECT COUNT(*) FROM dbo.OGRENCI WHERE OgrenciID IN (66, 68, 69, 70) AND BolumID = 3 AND Sinif = 3);
 DECLARE @ProtectedUsersOk int = (SELECT COUNT(*) FROM dbo.KULLANICI WHERE KullaniciID IN (5, 52, 53, 54) AND Rol = 'Student' AND Aktif = 1);

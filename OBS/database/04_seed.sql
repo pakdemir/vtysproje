@@ -1,7 +1,4 @@
-﻿-- ============================================================================
--- 04_seed.sql — İlk kurulum başlangıç verileri (Mevcut verileri korur, tekrar çalıştırılabilir)
--- Not: OBSDB zaten öğrenci verisi içeriyorsa mevcut kayıtları korumak için atlanır.
--- ============================================================================
+﻿
 
 USE OBSDB;
 GO

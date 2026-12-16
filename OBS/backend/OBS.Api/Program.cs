@@ -18,7 +18,6 @@ using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 
 var builder=WebApplication.CreateBuilder(args);
-// Windows Event Log yazma izni olmayan ortamlarda logger'ın startup'ı düşürmesini önle.
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.WebHost.UseUrls("http://localhost:5280");
@@ -154,7 +153,6 @@ app.MapGet("/api/health/database", async () =>
     catch (Exception exception)
     {
         app.Logger.LogError(exception, "Veritabanı sağlık denetimi başarısız.");
-        // Sunucuya hiç ulaşılamadıysa veritabanının varlığı bilinemez; false olarak raporlanmamalı.
         return Results.Json(new { sqlServerErisilebilir = false, veritabaniVar = (bool?)null }, statusCode: StatusCodes.Status503ServiceUnavailable);
     }
 });
@@ -206,6 +204,34 @@ catch (Exception ex)
 {
     app.Logger.LogError(ex, "Örnek kullanıcılar hazırlanamadı. SQL Server bağlantısını ve OBSDB şemasını kontrol edin.");
 }
+string CreateJwtToken(UserAccount user, int tokenVersion)
+{
+    var claims = new List<Claim>
+    {
+        new(ClaimTypes.NameIdentifier, user.KullaniciID.ToString()),
+        new(ClaimTypes.Name, user.KullaniciAdi),
+        new(ClaimTypes.Role, user.Rol),
+        new("token_version", tokenVersion.ToString())
+    };
+    if (user.OgrenciID.HasValue)
+        claims.Add(new Claim("ogrenci_id", user.OgrenciID.Value.ToString()));
+    var token = new JwtSecurityToken(
+        builder.Configuration["Jwt:Issuer"],
+        builder.Configuration["Jwt:Audience"],
+        claims,
+        expires: DateTime.UtcNow.AddHours(8),
+        signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
+    return new JwtSecurityTokenHandler().WriteToken(token);
+}
+static void AppendAuthCookie(HttpContext ctx, string token) =>
+    ctx.Response.Cookies.Append("obs_auth", token, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = ctx.Request.IsHttps,
+        Path = "/",
+        Expires = DateTimeOffset.UtcNow.AddHours(8)
+    });
 async Task<IResult> HandleLogin(Login req, HttpContext httpCtx, AuthenticationService authService)
 {
     var outcome = await authService.AuthenticateAsync(req.KullaniciAdi, req.Sifre);
@@ -218,25 +244,8 @@ async Task<IResult> HandleLogin(Login req, HttpContext httpCtx, AuthenticationSe
 
     var u = outcome.User;
     using var db = Db();
-    var claimList = new List<Claim>
-    {
-        new(ClaimTypes.NameIdentifier, u.KullaniciID.ToString()),
-        new(ClaimTypes.Name, u.KullaniciAdi),
-        new(ClaimTypes.Role, u.Rol),
-        new("token_version", u.TokenVersion.ToString())
-    };
-    if (u.OgrenciID.HasValue)
-        claimList.Add(new Claim("ogrenci_id", u.OgrenciID.Value.ToString()));
-    var token = new JwtSecurityToken(builder.Configuration["Jwt:Issuer"], builder.Configuration["Jwt:Audience"], claimList, expires: DateTime.UtcNow.AddHours(8), signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
-    var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
-    httpCtx.Response.Cookies.Append("obs_auth", tokenString, new CookieOptions
-    {
-        HttpOnly = true,
-        SameSite = SameSiteMode.Lax,
-        Secure = httpCtx.Request.IsHttps,
-        Path = "/",
-        Expires = DateTimeOffset.UtcNow.AddHours(8)
-    });
+    var tokenString = CreateJwtToken(u, u.TokenVersion);
+    AppendAuthCookie(httpCtx, tokenString);
     var rights = await db.QueryAsync("SELECT TabloAdi,Okuma,Ekleme,Guncelleme,Silme FROM dbo.KULLANICI_YETKI WHERE KullaniciID=@id", new { id = u.KullaniciID });
     return Results.Ok(new { token = tokenString, kullanici = u.KullaniciAdi, rol = u.Rol, mustChangePassword = u.MustChangePassword, yetkiler = rights });
 }
@@ -292,34 +301,12 @@ app.MapPost("/api/auth/sifre-degistir", async (ChangePasswordReq req, HttpContex
         "UPDATE dbo.KULLANICI SET SifreHash=@hash, MustChangePassword=0, TokenVersion=ISNULL(TokenVersion,0)+1 WHERE KullaniciID=@uid",
         new { uid, hash = PasswordService.HashPassword(next) });
     var updatedVer = await db.ExecuteScalarAsync<int>("SELECT ISNULL(TokenVersion, 1) FROM dbo.KULLANICI WHERE KullaniciID=@uid", new { uid });
-    var refreshedClaims = new List<Claim>
-    {
-        new(ClaimTypes.NameIdentifier, u.KullaniciID.ToString()),
-        new(ClaimTypes.Name, u.KullaniciAdi),
-        new(ClaimTypes.Role, u.Rol),
-        new("token_version", updatedVer.ToString())
-    };
-    if (u.OgrenciID.HasValue)
-        refreshedClaims.Add(new Claim("ogrenci_id", u.OgrenciID.Value.ToString()));
-    var refreshedToken = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-        builder.Configuration["Jwt:Issuer"],
-        builder.Configuration["Jwt:Audience"],
-        refreshedClaims,
-        expires: DateTime.UtcNow.AddHours(8),
-        signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256)));
-    ctx.Response.Cookies.Append("obs_auth", refreshedToken, new CookieOptions
-    {
-        HttpOnly = true,
-        SameSite = SameSiteMode.Lax,
-        Secure = ctx.Request.IsHttps,
-        Path = "/",
-        Expires = DateTimeOffset.UtcNow.AddHours(8)
-    });
+    var refreshedToken = CreateJwtToken(u, updatedVer);
+    AppendAuthCookie(ctx, refreshedToken);
     app.Logger.LogInformation("Parola güncellendi. KullaniciID={UserId}, KullaniciAdi='{Username}'", u.KullaniciID, u.KullaniciAdi);
     return Results.Ok(new { mesaj = "Parolanız başarıyla güncellendi.", mustChangePassword = false, token = refreshedToken });
 }).RequireAuthorization();
 
-// Öğrenciye özel (/api/me/*) uçları — OgrenciID yalnızca JWT claim'inden okunur.
 bool TryGetStudentScope(HttpContext ctx, out int ogrenciId)
 {
     ogrenciId = 0;
@@ -479,7 +466,6 @@ static IResult ToAdminPasswordResult(AdminPasswordOperationOutcome outcome)
     });
 }
 
-// Yönetici öğrenci şifre güncelleme ve sıfırlama uçları (yalnızca Admin + rate limit + audit log)
 app.MapPut("/api/admin/ogrenciler/{ogrenciId:int}/sifre", async (
     int ogrenciId,
     AdminUpdateStudentPasswordReq req,
@@ -520,7 +506,6 @@ app.MapPost("/api/admin/ogrenciler/{ogrenciId:int}/sifre-sifirla", async (
     return ToAdminPasswordResult(outcome);
 }).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 
-// Yönetici/Personel alan korumaları (öğrenci token'ı 403 alır)
 app.Map("/api/admin/{**rest}", () => Results.NotFound()).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.Map("/api/staff/{**rest}", () => Results.NotFound()).RequireAuthorization("StaffOrAdmin");
 
@@ -532,7 +517,6 @@ app.MapGet("/api/meta", async () =>
     var aktifDonem = donemler.FirstOrDefault(x => (bool?)x.Aktif == true) ?? donemler.FirstOrDefault();
     return Results.Ok(new { bolumler, donemler, aktifDonem });
 }).RequireAuthorization("StaffOrAdmin");
-// Rapor sorguları Personel ve Yönetici (StaffOrAdmin) erişimine açıktır.
 app.MapGet("/api/rapor/ogrenciler", async (string? ad, string? soyad) =>
 {
     using var d = Db();
@@ -578,7 +562,6 @@ app.MapGet("/api/rapor/ders-kayit", async (int? donemId, int? bolumId) => { usin
 app.MapGet("/api/rapor/bolum", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_BolumIstatistik", commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
 app.MapGet("/api/rapor/ders-basari", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_DersBasari", commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
 app.MapGet("/api/rapor/akademisyen-programi", async (int? donemId) => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_AkademisyenProgram", new { DonemID = donemId }, commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
-// Ekrandaki rapor satırları POST gövdesiyle PDF, XLSX veya CSV olarak export edilir.
 app.MapPost("/api/export/{format}", (string format, List<Dictionary<string, object?>> rows) =>
 {
     var fmt = (format ?? string.Empty).Trim().ToLowerInvariant();
@@ -794,7 +777,6 @@ app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<s
             WHERE OgrenciID = @id",
             new { ogrenciNo, bolumId, ad, soyad, email, telefon, adres, sinif, id }, tx);
 
-        // Öğrenci numarası veya ad-soyad değiştiğinde bağlı KULLANICI kaydını parola hash'ine dokunmadan senkronize et.
         if (!string.Equals(current.OgrenciNo, ogrenciNo, StringComparison.Ordinal) ||
             !string.Equals(current.Ad, ad, StringComparison.Ordinal) ||
             !string.Equals(current.Soyad, soyad, StringComparison.Ordinal))

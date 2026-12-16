@@ -1,6 +1,3 @@
--- Migration 12 Rollback:
--- Not: SifreHash NULL olan kayıtlar varsa NOT NULL dönüşümü öncesinde bu satırların kontrol edilmesi gerekir.
-
 USE OBSDB;
 GO
 

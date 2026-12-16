@@ -14,11 +14,10 @@ public sealed class GanoCalculationServiceTests
         var student = MakeStudent(21, "231002068", sinif: 3);
         var enrollments = new[]
         {
-            new CourseEnrollmentRecord(1, 13, "ISL101", "İşletme Bilimine Giriş", 3, 5, new DateTime(2025, 1, 15), 70m, 75m, "CC"), // 3 * 2.0 = 6.0
-            new CourseEnrollmentRecord(2, 15, "ISL201", "Pazarlama İlkeleri", 3, 5, new DateTime(2025, 6, 15), 80m, 85m, "BB"),     // 3 * 3.0 = 9.0
-            new CourseEnrollmentRecord(3, 16, "ISL203", "İnsan Kaynakları", 4, 6, new DateTime(2026, 1, 15), 85m, 90m, "BA"),       // 4 * 3.5 = 14.0
+            new CourseEnrollmentRecord(1, 13, "ISL101", "İşletme Bilimine Giriş", 3, 5, new DateTime(2025, 1, 15), 70m, 75m, "CC"),
+            new CourseEnrollmentRecord(2, 15, "ISL201", "Pazarlama İlkeleri", 3, 5, new DateTime(2025, 6, 15), 80m, 85m, "BB"),
+            new CourseEnrollmentRecord(3, 16, "ISL203", "İnsan Kaynakları", 4, 6, new DateTime(2026, 1, 15), 85m, 90m, "BA"),
         };
-        // Toplam ağırlıklı puan = 29.0, Toplam kredi = 10 -> 2.90
 
         var result = GanoCalculationService.Calculate(student, enrollments);
 
@@ -36,12 +35,11 @@ public sealed class GanoCalculationServiceTests
     [Fact]
     public void UngradedCourses_DoNotAffectGanoCalculation()
     {
-        // 3. sınıf öğrencisi: 5 kayıtlı ders, 1 kesinleşmiş not (BA, 3 kredi), 4 notsuz (devam eden) ders
         var student = MakeStudent(66, "231002057", sinif: 3);
         var enrollments = new[]
         {
             new CourseEnrollmentRecord(88, 1, "BM101", "Bilgisayar Mühendisliğine Giriş", 3, 5, new DateTime(2025, 1, 10), 95m, 85m, "BA"),
-            new CourseEnrollmentRecord(95, 2, "BM103", "Programlama Temelleri", 4, 6, new DateTime(2026, 9, 20), 80m, null, null), // sadece vize girilmiş
+            new CourseEnrollmentRecord(95, 2, "BM103", "Programlama Temelleri", 4, 6, new DateTime(2026, 9, 20), 80m, null, null),
             new CourseEnrollmentRecord(89, 3, "BM201", "Veri Yapıları", 4, 6, new DateTime(2026, 9, 20), null, null, null),
             new CourseEnrollmentRecord(102, 4, "BM202", "Veri Tabanı Yönetim Sistemleri", 4, 6, new DateTime(2026, 9, 20), null, null, null),
             new CourseEnrollmentRecord(106, 33, "BM301", "Bilgisayar Ağları", 5, 5, new DateTime(2026, 9, 20), null, null, null),
@@ -108,12 +106,9 @@ public sealed class GanoCalculationServiceTests
         var student = MakeStudent(50, "231002099", sinif: 3);
         var enrollments = new[]
         {
-            // İlk alışta FF, tekrar alışta BB (4 kredi)
             new CourseEnrollmentRecord(10, 3, "BM201", "Veri Yapıları", 4, 6, new DateTime(2025, 1, 15), 30m, 40m, "FF"),
             new CourseEnrollmentRecord(20, 3, "BM201", "Veri Yapıları", 4, 6, new DateTime(2026, 1, 15), 80m, 85m, "BB"),
-            // Başka bir ders AA (4 kredi) -> (4*3.0 + 4*4.0) / 8 = 3.50
             new CourseEnrollmentRecord(21, 4, "BM202", "VTYS", 4, 6, new DateTime(2026, 1, 15), 95m, 92m, "AA"),
-            // Tekrar alınan ders henüz devam ediyor (notu girilmemiş) -> önceki kesinleşmiş not geçerliliğini korumalı
             new CourseEnrollmentRecord(25, 4, "BM202", "VTYS", 4, 6, new DateTime(2026, 9, 20), null, null, null),
         };
 
@@ -132,10 +127,9 @@ public sealed class GanoCalculationServiceTests
         var student = MakeStudent(51, "231002098", sinif: 2);
         var enrollments = new[]
         {
-            new CourseEnrollmentRecord(1, 1, "BM101", "Giriş", 4, 6, new DateTime(2025, 1, 15), 90m, 95m, "AA"), // 4 * 4.0 = 16
-            new CourseEnrollmentRecord(2, 2, "BM103", "Programlama", 4, 6, new DateTime(2025, 1, 15), 40m, 45m, "FF"), // 4 * 0.0 = 0
+            new CourseEnrollmentRecord(1, 1, "BM101", "Giriş", 4, 6, new DateTime(2025, 1, 15), 90m, 95m, "AA"),
+            new CourseEnrollmentRecord(2, 2, "BM103", "Programlama", 4, 6, new DateTime(2025, 1, 15), 40m, 45m, "FF"),
         };
-        // GANO = 16 / 8 = 2.00; HesaplananKredi = 8; TamamlananKredi = 4
 
         var result = GanoCalculationService.Calculate(student, enrollments);
 
@@ -152,9 +146,7 @@ public sealed class GanoCalculationServiceTests
         var student = MakeStudent(52, "231002097", sinif: 2);
         var enrollments = new[]
         {
-            // 90*0.4 + 90*0.6 = 90 -> AA (4.0)
             new CourseEnrollmentRecord(1, 1, "BM101", "Giriş", 3, 5, new DateTime(2025, 1, 15), 90m, 90m, null),
-            // 50*0.4 + 50*0.6 = 50 -> FF (0.0)
             new CourseEnrollmentRecord(2, 2, "BM103", "Programlama", 3, 5, new DateTime(2025, 1, 15), 50m, 50m, null),
         };
 
@@ -172,12 +164,9 @@ public sealed class GanoCalculationServiceTests
         var student = MakeStudent(69, "231002040", sinif: 3);
         var enrollments = new[]
         {
-            // 2024-2025 Güz: AA (3cr) + FF (4cr) -> DNO = 12 / 7 = 1.71
             new CourseEnrollmentRecord(1, 1, "BM101", "Giriş", 3, 5, new DateTime(2024, 9, 20), 92m, 94m, "AA", 8, "2024-2025", 2024, 1, false),
             new CourseEnrollmentRecord(2, 2, "BM103", "Programlama", 4, 6, new DateTime(2024, 9, 20), 40m, 45m, "FF", 8, "2024-2025", 2024, 1, false),
-            // 2025-2026 Güz: BM103 tekrar BB (4cr) -> DNO = 3.00; Kümülatif GANO = (3*4.0 + 4*3.0)/7 = 24/7 = 3.43
             new CourseEnrollmentRecord(3, 2, "BM103", "Programlama", 4, 6, new DateTime(2025, 9, 18), 80m, 84m, "BB", 1, "2025-2026", 2025, 1, false),
-            // 2026-2027 Güz (Aktif): notsuz -> DNO null, Kümülatif GANO = 3.43 korunur
             new CourseEnrollmentRecord(4, 33, "BM301", "Bilgisayar Ağları", 5, 5, new DateTime(2026, 9, 16), null, null, null, 5, "2026-2027", 2026, 1, true),
         };
 

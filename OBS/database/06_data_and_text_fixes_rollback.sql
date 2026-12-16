@@ -6,7 +6,6 @@ SET XACT_ABORT ON;
 
 BEGIN TRANSACTION;
 
--- 1. Onaylanan 3 dersliği eski adlarına döndür
 UPDATE dbo.DERSLIK
 SET DerslikAdi = CASE DerslikAdi
     WHEN N'Zemin 1'       THEN N'AMFİ-1'
@@ -25,7 +24,6 @@ SET Derslik = CASE Derslik
 END
 WHERE Derslik IN (N'Zemin 1', N'Birinci Kat 1', N'İkinci Kat 1');
 
--- 2. BM309 dersini orijinal ID (23) ile geri ekle
 DECLARE @NewDersId int = (SELECT DersID FROM dbo.DERS WHERE DersKodu = 'BM301');
 IF NOT EXISTS (SELECT 1 FROM dbo.DERS WHERE DersKodu = 'BM309')
 BEGIN
@@ -35,7 +33,6 @@ BEGIN
     SET IDENTITY_INSERT dbo.DERS OFF;
 END;
 
--- 3. DERS_KAYIT ve DERS_PROGRAMI satırlarını BM309 ve Doç. Dr. Fatih KAYAALP (AkademisyenID=13) kaydına geri bağla
 IF @NewDersId IS NOT NULL
 BEGIN
     UPDATE dbo.DERS_KAYIT
@@ -50,10 +47,8 @@ BEGIN
     DELETE FROM dbo.DERS WHERE DersID = @NewDersId;
 END;
 
--- 4. Dr. Büşra Takgil kaydını kaldır
 DELETE FROM dbo.AKADEMISYEN WHERE Email = N'busratakgil@duzce.edu.tr';
 
--- 5. Dört öğrencinin Sube = 'A' değerini geri yükle
 UPDATE dbo.OGRENCI
 SET Sube = N'A'
 WHERE OgrenciID IN (66, 68, 69, 70);

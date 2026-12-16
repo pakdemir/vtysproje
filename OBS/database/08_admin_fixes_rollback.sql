@@ -6,7 +6,6 @@ SET XACT_ABORT ON;
 
 BEGIN TRANSACTION;
 
--- 1. Test verisi olarak doldurulan e-posta, telefon, adres ve sınıf alanlarını geri al (gerçek kayıtlara dokunmaz)
 UPDATE dbo.OGRENCI
 SET Email = N''
 WHERE OgrenciID IN (68, 69, 70) AND Email LIKE N'%@example.com';

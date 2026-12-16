@@ -1,10 +1,3 @@
--- ============================================================================
--- OBSDB_Migration_Eksikler.sql
--- Üniversite VTYS Dönem Projesi — Eksik Trigger, Stored Procedure ve Bütünlük Güncellemeleri
--- Hedef: SQL Server 2025 (17.x) / SSMS 17.x+ uyumlu, GO ayraçlı, tamamen idempotent.
--- Kurallar: THROW yerine RAISERROR(..., 16, 1) kullanılır; Query Store / WAIT_STATS içermez.
--- ============================================================================
-
 USE OBSDB;
 GO
 
@@ -12,9 +5,6 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
--- ----------------------------------------------------------------------------
--- 1. VERİTABANI BÜTÜNLÜK KONTROLÜ (IF NOT EXISTS ile güvence)
--- ----------------------------------------------------------------------------
 IF NOT EXISTS (
     SELECT 1
     FROM sys.indexes
@@ -27,12 +17,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 2. TRIGGER: trg_DersKayit_AfterDelete (AFTER DELETE ON DERS_KAYIT)
--- Gereksinim: Madde 4b (AFTER DELETE trigger) ve Madde 7 (Silinmiş Kayıtlar)
--- Açıklama: DERS_KAYIT silindiğinde silinen kaydı SESSION_CONTEXT(N'SilenKullanici')
---           bilgisiyle dbo.SILINEN_KAYITLAR tablosuna yazar.
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -67,13 +51,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 3. TRIGGER: trg_DONEM_Delete (INSTEAD OF DELETE ON DONEM)
--- Gereksinim: Madde 4b (INSTEAD OF DELETE trigger — iş kuralı koruma)
--- Açıklama: Aktif = 1 olan dönemin silinmesini RAISERROR ile engeller;
---           aktif olmayan dönemlerin silinmesine izin verir (AFTER DELETE
---           trg_DONEM_Sil tetikleyicisi SILINEN_KAYITLAR'a log yazar).
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -97,12 +74,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 4. TRIGGER: trg_DERS_KAYIT_Update (AFTER UPDATE ON DERS_KAYIT)
--- Gereksinim: Madde 4b (AFTER UPDATE trigger — kayıt bütünlüğü)
--- Açıklama: Mevcut ders kaydının KayitTarihi alanı değiştirilmeye çalışılırsa
---           işlemi RAISERROR ile engeller ve ROLLBACK TRANSACTION uygular.
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -136,12 +107,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 5. TRIGGER: trg_Ders_AfterDelete (AFTER DELETE ON DERS)
--- Gereksinim: Madde 4b & Madde 7 (Ders silinince SILINEN_KAYITLAR'a kayıt)
--- Açıklama: Tek yaklaşım olarak tüm silme loglaması trigger katmanında tutulur;
---           böylece API dışı doğrudan SQL silmeleri de kayıt altına alınır.
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -171,11 +136,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 6. STORED PROCEDURE: dbo.sp_SilmeIslemi
--- Gereksinim: Madde 7 (Güvenli silme, TRY/CATCH, TRANSACTION, RAISERROR,
---           QUOTENAME + beyaz liste, hata durumunda SESSION_CONTEXT sıfırlama)
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -243,10 +203,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 7. STORED PROCEDURE: dbo.sp_DersBasari
--- Gereksinim: Madde 4c (Rapor — DERS_PROGRAMI satır çoğaltma hatasını CTE ile giderir)
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
@@ -309,10 +265,6 @@ BEGIN
 END;
 GO
 
--- ----------------------------------------------------------------------------
--- 8. STORED PROCEDURE: dbo.sp_DersKayitRapor
--- Gereksinim: Madde 4c (Rapor — DERS_PROGRAMI çoklu JOIN satır çoğaltmasını giderir)
--- ----------------------------------------------------------------------------
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
