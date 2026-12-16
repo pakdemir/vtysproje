@@ -22,9 +22,45 @@ var builder=WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.WebHost.UseUrls("http://localhost:5280");
-builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins("http://localhost:5273").AllowAnyHeader().AllowAnyMethod()));
+builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins("http://localhost:5273").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 var key=builder.Configuration["Jwt:Key"]!;
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>o.TokenValidationParameters=new TokenValidationParameters{ValidateIssuer=true,ValidateAudience=true,ValidateLifetime=true,ValidateIssuerSigningKey=true,ValidIssuer=builder.Configuration["Jwt:Issuer"],ValidAudience=builder.Configuration["Jwt:Audience"],IssuerSigningKey=new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))});
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>
+{
+    o.TokenValidationParameters=new TokenValidationParameters{ValidateIssuer=true,ValidateAudience=true,ValidateLifetime=true,ValidateIssuerSigningKey=true,ValidIssuer=builder.Configuration["Jwt:Issuer"],ValidAudience=builder.Configuration["Jwt:Audience"],IssuerSigningKey=new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))};
+    o.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            if (string.IsNullOrEmpty(context.Token) && context.Request.Cookies.TryGetValue("obs_auth", out var cookieToken))
+                context.Token = cookieToken;
+            return Task.CompletedTask;
+        },
+        OnTokenValidated = async context =>
+        {
+            var uidStr = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            var verStr = context.Principal?.FindFirstValue("token_version");
+            if (!int.TryParse(uidStr, out var uid))
+            {
+                context.Fail("Geçersiz kullanıcı kimliği.");
+                return;
+            }
+            var factory = context.HttpContext.RequestServices.GetRequiredService<SqlConnectionFactory>();
+            await using var db = factory.Create();
+            var state = await db.QuerySingleOrDefaultAsync<(bool Aktif, int TokenVersion)?>(
+                "SELECT Aktif, ISNULL(TokenVersion, 1) AS TokenVersion FROM dbo.KULLANICI WHERE KullaniciID = @uid",
+                new { uid });
+            if (state is null || !state.Value.Aktif)
+            {
+                context.Fail("Kullanıcı hesabı pasif veya bulunamadı.");
+                return;
+            }
+            if (int.TryParse(verStr, out var claimVer) && state.Value.TokenVersion != claimVer)
+            {
+                context.Fail("Oturum sürümü geçersiz kılındı. Lütfen yeniden giriş yapın.");
+            }
+        }
+    };
+});
 builder.Services.AddAuthorization(o =>
 {
     o.AddPolicy("AdminOnly", p => p.RequireRole("Admin"));
@@ -127,7 +163,7 @@ async Task<UserAccount?> FindUserByUsername(SqlConnection db, string normalizedU
 {
     if (string.IsNullOrEmpty(normalizedUsername)) return null;
     return await db.QueryFirstOrDefaultAsync<UserAccount>(@"
-        SELECT TOP 1 KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID
+        SELECT TOP 1 KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID, ISNULL(TokenVersion, 1) AS TokenVersion
         FROM dbo.KULLANICI
         WHERE LTRIM(RTRIM(KullaniciAdi)) COLLATE Turkish_CI_AS = @username
            OR LTRIM(RTRIM(KullaniciAdi)) COLLATE Latin1_General_CI_AS = @username
@@ -170,7 +206,7 @@ catch (Exception ex)
 {
     app.Logger.LogError(ex, "Örnek kullanıcılar hazırlanamadı. SQL Server bağlantısını ve OBSDB şemasını kontrol edin.");
 }
-async Task<IResult> HandleLogin(Login req, AuthenticationService authService)
+async Task<IResult> HandleLogin(Login req, HttpContext httpCtx, AuthenticationService authService)
 {
     var outcome = await authService.AuthenticateAsync(req.KullaniciAdi, req.Sifre);
     if (!outcome.Succeeded || outcome.User is null)
@@ -186,17 +222,51 @@ async Task<IResult> HandleLogin(Login req, AuthenticationService authService)
     {
         new(ClaimTypes.NameIdentifier, u.KullaniciID.ToString()),
         new(ClaimTypes.Name, u.KullaniciAdi),
-        new(ClaimTypes.Role, u.Rol)
+        new(ClaimTypes.Role, u.Rol),
+        new("token_version", u.TokenVersion.ToString())
     };
     if (u.OgrenciID.HasValue)
         claimList.Add(new Claim("ogrenci_id", u.OgrenciID.Value.ToString()));
     var token = new JwtSecurityToken(builder.Configuration["Jwt:Issuer"], builder.Configuration["Jwt:Audience"], claimList, expires: DateTime.UtcNow.AddHours(8), signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256));
+    var tokenString = new JwtSecurityTokenHandler().WriteToken(token);
+    httpCtx.Response.Cookies.Append("obs_auth", tokenString, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = httpCtx.Request.IsHttps,
+        Path = "/",
+        Expires = DateTimeOffset.UtcNow.AddHours(8)
+    });
     var rights = await db.QueryAsync("SELECT TabloAdi,Okuma,Ekleme,Guncelleme,Silme FROM dbo.KULLANICI_YETKI WHERE KullaniciID=@id", new { id = u.KullaniciID });
-    return Results.Ok(new { token = new JwtSecurityTokenHandler().WriteToken(token), kullanici = u.KullaniciAdi, rol = u.Rol, mustChangePassword = u.MustChangePassword, yetkiler = rights });
+    return Results.Ok(new { token = tokenString, kullanici = u.KullaniciAdi, rol = u.Rol, mustChangePassword = u.MustChangePassword, yetkiler = rights });
 }
 app.MapPost("/api/auth/login", HandleLogin).RequireRateLimiting("AuthLoginPolicy");
 async Task<bool> Allowed(HttpContext ctx,string table,string action){if(ctx.User.IsInRole("Admin"))return true;if(!int.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier),out var uid))return false;using var d=Db();return await d.ExecuteScalarAsync<bool>($"SELECT CONVERT(bit,ISNULL((SELECT {action} FROM dbo.KULLANICI_YETKI WHERE KullaniciID=@uid AND TabloAdi=@table),0))",new{uid,table});}
 app.MapPost("/api/auth/giris", HandleLogin).RequireRateLimiting("AuthLoginPolicy");
+app.MapPost("/api/auth/logout", (HttpContext httpCtx) =>
+{
+    httpCtx.Response.Cookies.Delete("obs_auth", new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = httpCtx.Request.IsHttps,
+        Path = "/"
+    });
+    return Results.Ok(new { mesaj = "Oturum kapatıldı." });
+});
+app.MapGet("/api/auth/me", async (HttpContext ctx) =>
+{
+    if (!int.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
+        return Results.Unauthorized();
+    using var db = Db();
+    var u = await db.QuerySingleOrDefaultAsync<UserAccount>(
+        "SELECT KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID, ISNULL(TokenVersion, 1) AS TokenVersion FROM dbo.KULLANICI WHERE KullaniciID=@uid",
+        new { uid });
+    if (u is null || !u.Aktif)
+        return Results.Unauthorized();
+    var rights = await db.QueryAsync("SELECT TabloAdi,Okuma,Ekleme,Guncelleme,Silme FROM dbo.KULLANICI_YETKI WHERE KullaniciID=@id", new { id = u.KullaniciID });
+    return Results.Ok(new { kullanici = u.KullaniciAdi, rol = u.Rol, mustChangePassword = u.MustChangePassword, yetkiler = rights });
+}).RequireAuthorization();
 app.MapPost("/api/auth/sifre-degistir", async (ChangePasswordReq req, HttpContext ctx) =>
 {
     if (!int.TryParse(ctx.User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid))
@@ -213,7 +283,7 @@ app.MapPost("/api/auth/sifre-degistir", async (ChangePasswordReq req, HttpContex
 
     using var db = Db();
     var u = await db.QuerySingleOrDefaultAsync<UserAccount>(
-        "SELECT KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID FROM dbo.KULLANICI WHERE KullaniciID=@uid",
+        "SELECT KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID, ISNULL(TokenVersion, 1) AS TokenVersion FROM dbo.KULLANICI WHERE KullaniciID=@uid",
         new { uid });
     if (u is null || !u.Aktif || !PasswordService.VerifyPassword(current, u.SifreHash))
         return Results.Unauthorized();
@@ -221,8 +291,32 @@ app.MapPost("/api/auth/sifre-degistir", async (ChangePasswordReq req, HttpContex
     await db.ExecuteAsync(
         "UPDATE dbo.KULLANICI SET SifreHash=@hash, MustChangePassword=0, TokenVersion=ISNULL(TokenVersion,0)+1 WHERE KullaniciID=@uid",
         new { uid, hash = PasswordService.HashPassword(next) });
+    var updatedVer = await db.ExecuteScalarAsync<int>("SELECT ISNULL(TokenVersion, 1) FROM dbo.KULLANICI WHERE KullaniciID=@uid", new { uid });
+    var refreshedClaims = new List<Claim>
+    {
+        new(ClaimTypes.NameIdentifier, u.KullaniciID.ToString()),
+        new(ClaimTypes.Name, u.KullaniciAdi),
+        new(ClaimTypes.Role, u.Rol),
+        new("token_version", updatedVer.ToString())
+    };
+    if (u.OgrenciID.HasValue)
+        refreshedClaims.Add(new Claim("ogrenci_id", u.OgrenciID.Value.ToString()));
+    var refreshedToken = new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
+        builder.Configuration["Jwt:Issuer"],
+        builder.Configuration["Jwt:Audience"],
+        refreshedClaims,
+        expires: DateTime.UtcNow.AddHours(8),
+        signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)), SecurityAlgorithms.HmacSha256)));
+    ctx.Response.Cookies.Append("obs_auth", refreshedToken, new CookieOptions
+    {
+        HttpOnly = true,
+        SameSite = SameSiteMode.Lax,
+        Secure = ctx.Request.IsHttps,
+        Path = "/",
+        Expires = DateTimeOffset.UtcNow.AddHours(8)
+    });
     app.Logger.LogInformation("Parola güncellendi. KullaniciID={UserId}, KullaniciAdi='{Username}'", u.KullaniciID, u.KullaniciAdi);
-    return Results.Ok(new { mesaj = "Parolanız başarıyla güncellendi.", mustChangePassword = false });
+    return Results.Ok(new { mesaj = "Parolanız başarıyla güncellendi.", mustChangePassword = false, token = refreshedToken });
 }).RequireAuthorization();
 
 // Öğrenciye özel (/api/me/*) uçları — OgrenciID yalnızca JWT claim'inden okunur.
@@ -456,12 +550,77 @@ app.MapGet("/api/rapor/transkript/{ogrenciNo}", async (string ogrenciNo, GanoCal
         return Results.NotFound(new { hata = "Bu numarada öğrenci bulunamadı." });
     return Results.Ok(new { dersler = transcript.Dersler, donemler = transcript.Donemler, gano = transcript.Gano });
 }).RequireAuthorization("StaffOrAdmin");
+static string EscapeCsvCell(object? val)
+{
+    var s = val?.ToString() ?? string.Empty;
+    if (s.Contains('"') || s.Contains(',') || s.Contains(';') || s.Contains('\n') || s.Contains('\r'))
+        return $"\"{s.Replace("\"", "\"\"")}\"";
+    return s;
+}
+static byte[] BuildCsvBytes(IReadOnlyList<Dictionary<string, object?>> rows)
+{
+    var sb = new StringBuilder();
+    if (rows.Count > 0)
+    {
+        var cols = rows[0].Keys.ToList();
+        sb.AppendLine(string.Join(";", cols.Select(EscapeCsvCell)));
+        foreach (var row in rows)
+            sb.AppendLine(string.Join(";", cols.Select(c => EscapeCsvCell(row.GetValueOrDefault(c)))));
+    }
+    var bom = Encoding.UTF8.GetPreamble();
+    var body = Encoding.UTF8.GetBytes(sb.ToString());
+    var output = new byte[bom.Length + body.Length];
+    Buffer.BlockCopy(bom, 0, output, 0, bom.Length);
+    Buffer.BlockCopy(body, 0, output, bom.Length, body.Length);
+    return output;
+}
 app.MapGet("/api/rapor/ders-kayit", async (int? donemId, int? bolumId) => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_DersKayitRapor", new { DonemID = donemId, BolumID = bolumId }, commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
-app.MapGet("/api/rapor/bolum", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("SELECT b.BolumAdi,COUNT(DISTINCT o.OgrenciID) OgrenciSayisi,COUNT(DISTINCT d.DersID) DersSayisi FROM dbo.BOLUM b LEFT JOIN dbo.OGRENCI o ON o.BolumID=b.BolumID LEFT JOIN dbo.DERS d ON d.BolumID=b.BolumID GROUP BY b.BolumAdi")); }).RequireAuthorization("StaffOrAdmin");
-app.MapGet("/api/rapor/ders-basari", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("SELECT d.DersKodu,d.DersAdi,AVG((dk.VizeNotu*.4+dk.FinalNotu*.6)) Ortalama,SUM(CASE WHEN dk.HarfNotu<>'FF' THEN 1 ELSE 0 END) Gecen,SUM(CASE WHEN dk.HarfNotu='FF' THEN 1 ELSE 0 END) Kalan FROM dbo.DERS d LEFT JOIN dbo.DERS_KAYIT dk ON dk.DersID=d.DersID GROUP BY d.DersKodu,d.DersAdi")); }).RequireAuthorization("StaffOrAdmin");
-app.MapGet("/api/rapor/akademisyen-programi", async (int? donemId) => { using var d = Db(); return Results.Ok(await d.QueryAsync("SELECT a.Ad,a.Soyad,a.Unvan,dp.Derslik,dp.Gun,dp.Saat,dm.AkademikYil,dm.Yil,dm.Yariyil FROM dbo.DERS_PROGRAMI dp JOIN dbo.AKADEMISYEN a ON a.AkademisyenID=dp.AkademisyenID JOIN dbo.DONEM dm ON dm.DonemID=dp.DonemID WHERE @id IS NULL OR dp.DonemID=@id", new { id = donemId })); }).RequireAuthorization("StaffOrAdmin");
-// Ekrandaki rapor satırları POST gövdesiyle export edilir.
-app.MapPost("/api/export/{format}", (string format, List<Dictionary<string, object?>> rows) => { if (format == "xlsx") { using var wb = new XLWorkbook(); var ws = wb.AddWorksheet("Rapor"); if (rows.Count > 0) { var cols = rows[0].Keys.ToList(); for (var c = 0; c < cols.Count; c++) ws.Cell(1, c + 1).Value = cols[c]; for (var r = 0; r < rows.Count; r++) for (var c = 0; c < cols.Count; c++) ws.Cell(r + 2, c + 1).Value = rows[r].GetValueOrDefault(cols[c])?.ToString(); ws.Columns().AdjustToContents(); } using var ms = new MemoryStream(); wb.SaveAs(ms); return Results.File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "rapor.xlsx"); } QuestPDF.Settings.License = LicenseType.Community; var pdf = Document.Create(container => container.Page(page => { page.Size(PageSizes.A4.Landscape()); page.Margin(24); page.Content().Column(col => { if (rows.Count > 0) { var cols = rows[0].Keys.ToList(); col.Item().Row(r => { foreach (var c in cols) r.RelativeItem().Text(c).SemiBold(); }); foreach (var row in rows) col.Item().Row(r => { foreach (var c in cols) r.RelativeItem().Text(row.GetValueOrDefault(c)?.ToString() ?? ""); }); } else col.Item().Text("Rapor verisi bulunamadı."); }); })).GeneratePdf(); return Results.File(pdf, "application/pdf", "rapor.pdf"); }).RequireAuthorization("StaffOrAdmin");
+app.MapGet("/api/rapor/bolum", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_BolumIstatistik", commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
+app.MapGet("/api/rapor/ders-basari", async () => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_DersBasari", commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
+app.MapGet("/api/rapor/akademisyen-programi", async (int? donemId) => { using var d = Db(); return Results.Ok(await d.QueryAsync("dbo.sp_AkademisyenProgram", new { DonemID = donemId }, commandType: CommandType.StoredProcedure)); }).RequireAuthorization("StaffOrAdmin");
+// Ekrandaki rapor satırları POST gövdesiyle PDF, XLSX veya CSV olarak export edilir.
+app.MapPost("/api/export/{format}", (string format, List<Dictionary<string, object?>> rows) =>
+{
+    var fmt = (format ?? string.Empty).Trim().ToLowerInvariant();
+    if (fmt == "csv")
+        return Results.File(BuildCsvBytes(rows), "text/csv; charset=utf-8", "rapor.csv");
+    if (fmt == "xlsx")
+    {
+        using var wb = new XLWorkbook();
+        var ws = wb.AddWorksheet("Rapor");
+        if (rows.Count > 0)
+        {
+            var cols = rows[0].Keys.ToList();
+            for (var c = 0; c < cols.Count; c++) ws.Cell(1, c + 1).Value = cols[c];
+            for (var r = 0; r < rows.Count; r++) for (var c = 0; c < cols.Count; c++) ws.Cell(r + 2, c + 1).Value = rows[r].GetValueOrDefault(cols[c])?.ToString();
+            ws.Columns().AdjustToContents();
+        }
+        using var ms = new MemoryStream();
+        wb.SaveAs(ms);
+        return Results.File(ms.ToArray(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "rapor.xlsx");
+    }
+    if (fmt == "pdf")
+    {
+        QuestPDF.Settings.License = LicenseType.Community;
+        var pdf = Document.Create(container => container.Page(page =>
+        {
+            page.Size(PageSizes.A4.Landscape());
+            page.Margin(24);
+            page.Content().Column(col =>
+            {
+                if (rows.Count > 0)
+                {
+                    var cols = rows[0].Keys.ToList();
+                    col.Item().Row(r => { foreach (var c in cols) r.RelativeItem().Text(c).SemiBold(); });
+                    foreach (var row in rows) col.Item().Row(r => { foreach (var c in cols) r.RelativeItem().Text(row.GetValueOrDefault(c)?.ToString() ?? ""); });
+                }
+                else col.Item().Text("Rapor verisi bulunamadı.");
+            });
+        })).GeneratePdf();
+        return Results.File(pdf, "application/pdf", "rapor.pdf");
+    }
+    return Results.BadRequest(new { hata = "Desteklenen dışa aktarma biçimleri: pdf, xlsx, csv." });
+}).RequireAuthorization("StaffOrAdmin");
 app.MapGet("/api/kullanicilar",async()=>{using var d=Db();return Results.Ok(await d.QueryAsync("SELECT KullaniciID,KullaniciAdi,Rol,Aktif FROM dbo.KULLANICI"));}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapPost("/api/kullanicilar",async(LoginCreate req)=>{if(string.IsNullOrWhiteSpace(req.KullaniciAdi)||string.IsNullOrWhiteSpace(req.Sifre)||req.Rol is not("Admin" or "Staff" or "Student"))return Results.BadRequest(new{hata="Kullanıcı adı, parola ve geçerli rol (Admin, Staff, Student) girin."});using var d=Db();var insertSql=req.Rol=="Student"?"INSERT dbo.KULLANICI(KullaniciAdi,SifreHash,Rol,MustChangePassword) VALUES(@k,@h,@r,1); SELECT CAST(SCOPE_IDENTITY() AS int)":"INSERT dbo.KULLANICI(KullaniciAdi,SifreHash,Rol) VALUES(@k,@h,@r); SELECT CAST(SCOPE_IDENTITY() AS int)";var id=await d.ExecuteScalarAsync<int>(insertSql,new{k=req.KullaniciAdi.Trim(),h=PasswordService.HashPassword(req.Sifre),r=req.Rol});return Results.Ok(new{KullaniciID=id});}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapPatch("/api/kullanicilar/{id:int}/aktif",async(int id)=>{using var d=Db();await d.ExecuteAsync("UPDATE dbo.KULLANICI SET Aktif=1-Aktif WHERE KullaniciID=@id",new{id});return Results.Ok();}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
@@ -486,6 +645,17 @@ app.MapGet("/api/crud/{name}", async (string name, int? donemId, HttpContext ctx
     if (name.Equals("donem", StringComparison.OrdinalIgnoreCase))
         return Results.Ok(await d.QueryAsync("SELECT DonemID, AkademikYil, Yil, Yariyil, BaslangicTarihi, BitisTarihi, Aktif FROM dbo.DONEM ORDER BY Aktif DESC, Yil DESC, Yariyil DESC"));
     return Results.Ok(await d.QueryAsync($"SELECT * FROM dbo.{t.table} ORDER BY {t.id} DESC"));
+}).RequireAuthorization("StaffOrAdmin");
+app.MapGet("/api/crud/{name}/export-csv", async (string name, HttpContext ctx) =>
+{
+    if (!tables.TryGetValue(name, out var t)) return Results.BadRequest(new { hata = "Geçersiz tablo adı." });
+    if (!await Allowed(ctx, t.table, "Okuma")) return Results.Forbid();
+    using var d = Db();
+    var rawRows = await d.QueryAsync($"SELECT * FROM dbo.{t.table} ORDER BY {t.id} DESC");
+    var dicts = rawRows
+        .Select(r => ((IDictionary<string, object?>)r).ToDictionary(kv => kv.Key, kv => kv.Value))
+        .ToList();
+    return Results.File(BuildCsvBytes(dicts), "text/csv; charset=utf-8", $"{name}.csv");
 }).RequireAuthorization("StaffOrAdmin");
 static object? UnwrapJsonValue(object? val)
 {
@@ -653,49 +823,58 @@ app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<s
 }).RequireAuthorization("StaffOrAdmin");
 app.MapDelete("/api/crud/{name}/{id:int}",async(string name,int id,ClaimsPrincipal user,HttpContext ctx)=>{if(!tables.TryGetValue(name,out var t))return Results.BadRequest();if(!await Allowed(ctx,t.table,"Silme"))return Results.Forbid();using var d=Db();await d.ExecuteAsync("EXEC dbo.sp_SilmeIslemi @TabloAdi,@KayitID,@SilenKullanici",new{TabloAdi=t.table,KayitID=id,SilenKullanici=user.Identity?.Name});return Results.Ok();}).RequireAuthorization("StaffOrAdmin");
 app.MapGet("/api/silinmis",async()=>{using var d=Db();return Results.Ok(await d.QueryAsync("SELECT TOP 500 * FROM dbo.SILINEN_KAYITLAR ORDER BY SilinmeTarihi DESC"));}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-string? GetBackupDir()
+string? ResolveValidatedBackupDir(string? requestedDir)
 {
-    var dir = builder.Configuration["Yedekleme:Klasor"];
-    return string.IsNullOrWhiteSpace(dir) ? null : Path.GetFullPath(dir.Trim());
+    var raw = string.IsNullOrWhiteSpace(requestedDir) ? builder.Configuration["Yedekleme:Klasor"] : requestedDir;
+    if (string.IsNullOrWhiteSpace(raw)) return null;
+    var trimmed = raw.Trim().Replace('/', '\\');
+    if (trimmed.Contains("..") || trimmed.Contains(';') || trimmed.Contains('\'') || trimmed.Contains('"') || trimmed.Contains("--") || trimmed.Contains("/*") || trimmed.Contains("*/"))
+        return null;
+    if (!Regex.IsMatch(trimmed, @"^[A-Za-z]:\\[^<>:""|?*\r\n]+$"))
+        return null;
+    try { return Path.GetFullPath(trimmed); }
+    catch { return null; }
 }
 static bool IsValidBackupFileName(string? name)
 {
     if (string.IsNullOrWhiteSpace(name)) return false;
     var trimmed = name.Trim();
     if (!trimmed.EndsWith(".bak", StringComparison.OrdinalIgnoreCase)) return false;
-    if (trimmed.Contains('/') || trimmed.Contains('\\') || trimmed.Contains("..") || trimmed.Contains(':')) return false;
+    if (trimmed.Contains('/') || trimmed.Contains('\\') || trimmed.Contains("..") || trimmed.Contains(':') || trimmed.Contains('\'') || trimmed.Contains(';')) return false;
     return string.Equals(Path.GetFileName(trimmed), trimmed, StringComparison.Ordinal);
 }
-app.MapGet("/api/yedekler", () =>
+app.MapGet("/api/yedekler", (string? klasor) =>
 {
-    var dir = GetBackupDir();
-    if (dir is null || !Directory.Exists(dir))
-        return Results.Ok(Array.Empty<object>());
+    var dir = ResolveValidatedBackupDir(klasor);
+    if (dir is null)
+        return Results.BadRequest(new { hata = "Geçersiz yedekleme klasörü yolu. Örn: C:\\OBS\\Yedekler" });
+    if (!Directory.Exists(dir))
+        return Results.Ok(new { klasor = dir, dosyalar = Array.Empty<object>() });
     var files = Directory.GetFiles(dir, "*.bak", SearchOption.TopDirectoryOnly)
         .Select(f => new FileInfo(f))
         .OrderByDescending(fi => fi.LastWriteTimeUtc)
         .Select(fi => new { dosyaAdi = fi.Name, boyutByte = fi.Length, tarih = fi.LastWriteTime })
         .ToList();
-    return Results.Ok(files);
+    return Results.Ok(new { klasor = dir, dosyalar = files });
 }).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-app.MapPost("/api/yedekle", async () =>
+app.MapPost("/api/yedekle", async (BackupReq? req) =>
 {
-    var dir = GetBackupDir();
+    var dir = ResolveValidatedBackupDir(req?.Klasor);
     if (dir is null)
-        return Results.BadRequest(new { hata = "Yedekleme:Klasor ayarı yapılandırılmamış." });
+        return Results.BadRequest(new { hata = "Geçersiz yedekleme klasörü yolu. Yalnızca yerel mutlak klasör yolu (örn. C:\\OBS\\Yedekler) giriniz." });
     Directory.CreateDirectory(dir);
     var fileName = $"OBSDB_{DateTime.Now:yyyyMMdd_HHmmss}.bak";
     var fullPath = Path.Combine(dir, fileName);
     await using var d = Db();
     await d.OpenAsync();
     await d.ExecuteAsync("BACKUP DATABASE [OBSDB] TO DISK = @yol WITH INIT, FORMAT", new { yol = fullPath }, commandTimeout: 120);
-    return Results.Ok(new { mesaj = $"Veritabanı yedeği alındı: {fileName}", dosyaAdi = fileName });
+    return Results.Ok(new { mesaj = $"Veritabanı yedeği alındı: {fullPath}", dosyaAdi = fileName, klasor = dir });
 }).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapPost("/api/yedekten-don", async (RestoreReq req) =>
 {
-    var dir = GetBackupDir();
+    var dir = ResolveValidatedBackupDir(req.Klasor);
     if (dir is null)
-        return Results.BadRequest(new { hata = "Yedekleme:Klasor ayarı yapılandırılmamış." });
+        return Results.BadRequest(new { hata = "Geçersiz yedekleme klasörü yolu." });
     if (!IsValidBackupFileName(req.DosyaAdi))
         return Results.BadRequest(new { hata = "Geçersiz yedek dosya adı. Yalnızca .bak uzantılı dosya adı girilmelidir." });
     var fileName = req.DosyaAdi!.Trim();
@@ -720,9 +899,69 @@ app.MapPost("/api/yedekten-don", async (RestoreReq req) =>
         catch (Exception ex) { app.Logger.LogError(ex, "OBSDB MULTI_USER moduna alınırken hata oluştu."); }
         SqlConnection.ClearAllPools();
     }
-    return Results.Ok(new { mesaj = $"Veritabanı '{fileName}' yedeğinden başarıyla geri yüklendi.", dosyaAdi = fileName });
+    return Results.Ok(new { mesaj = $"Veritabanı '{fileName}' yedeğinden başarıyla geri yüklendi.", dosyaAdi = fileName, klasor = dir });
 }).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-app.MapPost("/api/ogrenci/import",async(HttpRequest request)=>{if(!request.HasFormContentType)return Results.BadRequest();var file=request.Form.Files.FirstOrDefault();if(file is null)return Results.BadRequest();using var reader=new StreamReader(file.OpenReadStream());var lines=new List<string>();while(await reader.ReadLineAsync() is { } line)lines.Add(line);var defaultDelimiter=lines.Count>0&&lines[0].Count(c=>c==';')>lines[0].Count(c=>c==',')?';':',';using var db=Db();var ok=0;var errors=new List<object>();for(var i=1;i<lines.Count;i++){if(string.IsNullOrWhiteSpace(lines[i]))continue;var sep=lines[i].Contains(';')&&!lines[i].Contains(',')?';':defaultDelimiter;var p=lines[i].Split(sep);if(p.Length<6){errors.Add(new{satir=i+1,hata="6 alan bekleniyor"});continue;}try{await db.ExecuteAsync("INSERT dbo.OGRENCI(OgrenciNo,Ad,Soyad,Email,Telefon,BolumID) VALUES(@no,@ad,@soyad,@email,@tel,@bolum)",new{no=p[0].Trim().Trim('"'),ad=p[1].Trim().Trim('"'),soyad=p[2].Trim().Trim('"'),email=p[3].Trim().Trim('"'),tel=p[4].Trim().Trim('"'),bolum=int.Parse(p[5].Trim().Trim('"'))});ok++;}catch(Exception ex){errors.Add(new{satir=i+1,hata=ex.Message});}}return Results.Ok(new{eklenen=ok,hatalar=errors});}).RequireAuthorization("StaffOrAdmin");
+app.MapPost("/api/ogrenci/import", async (HttpRequest request, HttpContext ctx) =>
+{
+    if (!await Allowed(ctx, "OGRENCI", "Ekleme")) return Results.Forbid();
+    if (!request.HasFormContentType) return Results.BadRequest(new { hata = "Dosya yükleme içeriği bekleniyor (multipart/form-data)." });
+    var file = request.Form.Files.FirstOrDefault();
+    if (file is null || file.Length == 0) return Results.BadRequest(new { hata = "Lütfen boş olmayan bir .csv veya .txt dosyası seçiniz." });
+    var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
+    if (ext is not (".csv" or ".txt"))
+        return Results.BadRequest(new { hata = "Yalnızca .csv veya .txt uzantılı dosyalar desteklenir." });
+
+    using var reader = new StreamReader(file.OpenReadStream(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+    var lines = new List<string>();
+    while (await reader.ReadLineAsync() is { } line) lines.Add(line);
+    if (lines.Count < 2)
+        return Results.BadRequest(new { hata = "Dosya en az bir başlık satırı ve bir veri satırı içermelidir." });
+
+    var header = lines[0];
+    var defaultDelimiter = header.Contains('\t') ? '\t' : (header.Count(c => c == ';') >= header.Count(c => c == ',') ? ';' : ',');
+    using var db = Db();
+    var ok = 0;
+    var errors = new List<object>();
+    for (var i = 1; i < lines.Count; i++)
+    {
+        if (string.IsNullOrWhiteSpace(lines[i])) continue;
+        var sep = lines[i].Contains('\t') ? '\t' : (lines[i].Contains(';') && !lines[i].Contains(',') ? ';' : defaultDelimiter);
+        var p = lines[i].Split(sep);
+        if (p.Length < 6)
+        {
+            errors.Add(new { satir = i + 1, hata = "6 alan bekleniyor (OgrenciNo;Ad;Soyad;Email;Telefon;BolumID)." });
+            continue;
+        }
+        var no = p[0].Trim().Trim('"');
+        var ad = p[1].Trim().Trim('"');
+        var soyad = p[2].Trim().Trim('"');
+        var email = p[3].Trim().Trim('"');
+        var tel = p[4].Trim().Trim('"');
+        var bolumStr = p[5].Trim().Trim('"');
+        if (string.IsNullOrEmpty(no) || string.IsNullOrEmpty(ad) || string.IsNullOrEmpty(soyad) || !email.Contains('@'))
+        {
+            errors.Add(new { satir = i + 1, hata = "Zorunlu alanlar (OgrenciNo, Ad, Soyad, geçerli Email) eksik." });
+            continue;
+        }
+        if (!int.TryParse(bolumStr, out var bolumId) || bolumId <= 0)
+        {
+            errors.Add(new { satir = i + 1, hata = "BolumID pozitif bir tam sayı olmalıdır." });
+            continue;
+        }
+        try
+        {
+            await db.ExecuteAsync(
+                "INSERT dbo.OGRENCI(OgrenciNo,Ad,Soyad,Email,Telefon,BolumID) VALUES(@no,@ad,@soyad,@email,@tel,@bolum)",
+                new { no, ad, soyad, email, tel = string.IsNullOrEmpty(tel) ? null : tel, bolum = bolumId });
+            ok++;
+        }
+        catch (Exception ex)
+        {
+            errors.Add(new { satir = i + 1, hata = ex.Message });
+        }
+    }
+    return Results.Ok(new { eklenen = ok, hatalar = errors });
+}).RequireAuthorization("StaffOrAdmin");
 app.Run();
 record Login(string? KullaniciAdi,string? Sifre);
 record ChangePasswordReq(string? MevcutSifre,string? YeniSifre);
@@ -731,6 +970,7 @@ record StudentProfileUpdate(string? Email,string? Telefon);
 record LoginCreate(string KullaniciAdi,string Sifre,string Rol);
 record RightInput(string TabloAdi,bool Okuma,bool Ekleme,bool Guncelleme,bool Silme);
 record StudentEditRow(int OgrenciID,string OgrenciNo,int BolumID,string Ad,string Soyad,string Email,string? Telefon,string? Adres,byte? Sinif);
-record RestoreReq(string? DosyaAdi);
+record BackupReq(string? Klasor);
+record RestoreReq(string? DosyaAdi,string? Klasor = null);
 
 public partial class Program { }

@@ -2,11 +2,13 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { clearAuthSession, getAuthState } from '../api.jsx';
 import { Login, LOGIN_HELPER_MESSAGE } from '../Login.jsx';
 
 describe('Login ekranı', () => {
   beforeEach(() => {
     localStorage.clear();
+    clearAuthSession();
   });
 
   afterEach(() => {
@@ -121,6 +123,7 @@ describe('Login ekranı', () => {
     await waitFor(() => {
       expect(mockNav).toHaveBeenCalledWith('/sifre-degistir');
     });
-    expect(localStorage.getItem('mustChangePassword')).toBe('1');
+    expect(getAuthState().mustChangePassword).toBe(true);
+    expect(localStorage.getItem('token')).toBeNull();
   });
 });

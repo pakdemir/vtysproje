@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { formatGanoDisplay, NO_GRADE_MESSAGE } from '../ganoUtils.js';
+import { calculateGano, formatGanoDisplay, NO_GRADE_MESSAGE } from '../ganoUtils.js';
 import { StudentGrades, StudentHome, StudentTranscript } from '../StudentApp.jsx';
 
 describe('formatGanoDisplay', () => {
@@ -35,6 +35,19 @@ describe('formatGanoDisplay', () => {
     expect(res.value).toBe('0.00');
     expect(res.hasGrades).toBe(true);
     expect(res.warning).toBeNull();
+  });
+
+  it('calculateGano sp_NotOrtalamasi ile birebir aynı ağırlıklı kredi ve tekrar kuralını uygular', () => {
+    const out = calculateGano([
+      { KayitID: 1, DersID: 1, Kredi: 3, HarfNotu: 'AA', Yil: 2024, Yariyil: 1 },
+      { KayitID: 2, DersID: 2, Kredi: 4, HarfNotu: 'FF', Yil: 2024, Yariyil: 1 },
+      { KayitID: 3, DersID: 2, Kredi: 4, HarfNotu: 'BB', Yil: 2025, Yariyil: 1 },
+      { KayitID: 4, DersID: 3, Kredi: 5, HarfNotu: null, Yil: 2026, Yariyil: 1 }
+    ]);
+    // (3*4.0 + 4*3.0) / 7 = 24 / 7 = 3.43
+    expect(out.gano).toBe(3.43);
+    expect(out.gradedCredits).toBe(7);
+    expect(out.gradedCount).toBe(2);
   });
 });
 

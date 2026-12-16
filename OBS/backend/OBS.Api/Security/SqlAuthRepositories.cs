@@ -27,7 +27,8 @@ public sealed class SqlAuthUserRepository : IAuthUserRepository
                 Rol,
                 Aktif,
                 CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword,
-                OgrenciID
+                OgrenciID,
+                ISNULL(TokenVersion, 1) AS TokenVersion
             FROM dbo.KULLANICI
             WHERE LTRIM(RTRIM(KullaniciAdi)) COLLATE Turkish_CI_AS = @username
                OR LTRIM(RTRIM(KullaniciAdi)) COLLATE Latin1_General_CI_AS = @username
@@ -62,7 +63,8 @@ public sealed class SqlStudentPasswordRepository : IStudentPasswordRepository
                 Rol,
                 Aktif,
                 CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword,
-                OgrenciID
+                OgrenciID,
+                ISNULL(TokenVersion, 1) AS TokenVersion
             FROM dbo.KULLANICI
             WHERE OgrenciID = @ogrenciId
                OR (Rol = 'Student' AND LTRIM(RTRIM(KullaniciAdi)) = @ogrenciNo)

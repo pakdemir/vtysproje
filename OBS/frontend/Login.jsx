@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from './api.jsx';
+import { api, setAuthSession } from './api.jsx';
 
 export const LOGIN_HELPER_MESSAGE = 'Şifrenizi yöneticinizle iletişime geçerek güncelleyebilirsiniz.';
 
@@ -41,11 +41,13 @@ export function Login({ apiClient = api, onNavigate } = {}) {
     setSubmitting(true);
     try {
       const r = await apiClient.post('/auth/login', { kullaniciAdi: trimmedUsername, sifre: p });
-      localStorage.setItem('token', r.data.token);
-      localStorage.setItem('kullanici', r.data.kullanici || '');
-      localStorage.setItem('rol', r.data.rol);
-      localStorage.setItem('mustChangePassword', r.data.mustChangePassword ? '1' : '0');
-      localStorage.setItem('yetkiler', JSON.stringify(r.data.yetkiler || []));
+      setAuthSession({
+        token: r.data.token,
+        kullanici: r.data.kullanici || '',
+        rol: r.data.rol,
+        mustChangePassword: Boolean(r.data.mustChangePassword),
+        yetkiler: r.data.yetkiler || []
+      });
       if (r.data.mustChangePassword) nav('/sifre-degistir');
       else if (r.data.rol === 'Student') nav('/ogrenci');
       else nav('/');

@@ -1,12 +1,26 @@
 ﻿USE OBSDB;
 GO
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
+GO
 CREATE OR ALTER PROCEDURE dbo.sp_OgrenciAraAd @Ad nvarchar(60)=NULL AS BEGIN SET NOCOUNT ON; SELECT * FROM dbo.OGRENCI WHERE NULLIF(LTRIM(RTRIM(@Ad)),'') IS NULL OR Ad LIKE '%'+@Ad+'%' ORDER BY Soyad,Ad; END;
 GO
 CREATE OR ALTER PROCEDURE dbo.sp_OgrenciAraSoyad @Soyad nvarchar(60)=NULL AS BEGIN SET NOCOUNT ON; SELECT * FROM dbo.OGRENCI WHERE NULLIF(LTRIM(RTRIM(@Soyad)),'') IS NULL OR Soyad LIKE '%'+@Soyad+'%' ORDER BY Soyad,Ad; END;
 GO
 CREATE OR ALTER PROCEDURE dbo.sp_OgrenciAraAdSoyad @Ad nvarchar(60)=NULL,@Soyad nvarchar(60)=NULL AS BEGIN SET NOCOUNT ON; SELECT * FROM dbo.OGRENCI WHERE (NULLIF(LTRIM(RTRIM(@Ad)),'') IS NULL OR Ad LIKE '%'+@Ad+'%') AND (NULLIF(LTRIM(RTRIM(@Soyad)),'') IS NULL OR Soyad LIKE '%'+@Soyad+'%') ORDER BY Soyad,Ad; END;
 GO
-CREATE OR ALTER PROCEDURE dbo.sp_DersKayitRapor @DonemID int=NULL,@BolumID int=NULL AS BEGIN SET NOCOUNT ON; SELECT o.OgrenciNo,o.Ad,o.Soyad,b.BolumAdi,d.DersKodu,d.DersAdi,dp.DonemID,dk.VizeNotu,dk.FinalNotu,dk.HarfNotu FROM dbo.DERS_KAYIT dk JOIN dbo.OGRENCI o ON o.OgrenciID=dk.OgrenciID JOIN dbo.BOLUM b ON b.BolumID=o.BolumID JOIN dbo.DERS d ON d.DersID=dk.DersID LEFT JOIN dbo.DERS_PROGRAMI dp ON dp.ProgramID=d.ProgramID WHERE (@DonemID IS NULL OR dp.DonemID=@DonemID) AND (@BolumID IS NULL OR o.BolumID=@BolumID); END;
+CREATE OR ALTER PROCEDURE dbo.sp_DersKayitRapor @DonemID int=NULL,@BolumID int=NULL AS
+BEGIN
+ SET NOCOUNT ON;
+ SELECT dk.KayitID,o.OgrenciID,o.OgrenciNo,CONCAT(o.Ad,N' ',o.Soyad) AS OgrenciAdSoyad,b.BolumID,b.BolumAdi,f.FakulteAdi,d.DersID,d.DersKodu,d.DersAdi,d.Kredi,d.AKTS,
+        ISNULL(don.DonemID,0) AS DonemID,
+        CASE WHEN don.DonemID IS NULL THEN N'Belirtilmemiş' ELSE CONCAT(ISNULL(don.AkademikYil,CONCAT(don.Yil,N'-',don.Yil+1)),N' ',CASE don.Yariyil WHEN 1 THEN N'Güz' WHEN 2 THEN N'Bahar' WHEN 3 THEN N'Yaz' ELSE CAST(don.Yariyil AS nvarchar(10)) END) END AS DonemAdi,
+        dk.KayitTarihi,dk.VizeNotu,dk.FinalNotu,dk.HarfNotu,
+        CASE WHEN dk.VizeNotu IS NOT NULL AND dk.FinalNotu IS NOT NULL THEN ROUND(dk.VizeNotu*0.40+dk.FinalNotu*0.60,2) ELSE NULL END AS BasariNotu
+ FROM dbo.DERS_KAYIT dk JOIN dbo.OGRENCI o ON o.OgrenciID=dk.OgrenciID JOIN dbo.DERS d ON d.DersID=dk.DersID JOIN dbo.BOLUM b ON b.BolumID=d.BolumID JOIN dbo.FAKULTE f ON f.FakulteID=b.FakulteID LEFT JOIN dbo.DONEM don ON don.DonemID=dk.DonemID
+ WHERE (@DonemID IS NULL OR @DonemID=0 OR don.DonemID=@DonemID) AND (@BolumID IS NULL OR @BolumID=0 OR b.BolumID=@BolumID)
+ ORDER BY b.BolumAdi,ISNULL(don.Yil,9999),ISNULL(don.Yariyil,9),d.DersKodu,o.Ad,o.Soyad;
+END;
 GO
 CREATE OR ALTER PROCEDURE dbo.sp_NotOrtalamasi @OgrenciID int AS
 BEGIN
@@ -37,5 +51,25 @@ BEGIN
 END;
 GO
 CREATE OR ALTER PROCEDURE dbo.sp_SilmeIslemi @TabloAdi sysname,@KayitID int,@SilenKullanici nvarchar(60) AS
-BEGIN SET NOCOUNT ON; EXEC sys.sp_set_session_context @key=N'SilenKullanici',@value=@SilenKullanici; DECLARE @sql nvarchar(max); IF @TabloAdi NOT IN('OGRENCI','DERS','DERS_KAYIT','AKADEMISYEN','FAKULTE','BOLUM','DONEM','DERS_PROGRAMI') THROW 51002,'Silme tablosu geçersiz.',1; SET @sql=N'DELETE dbo.'+QUOTENAME(@TabloAdi)+N' WHERE '+CASE @TabloAdi WHEN 'OGRENCI' THEN 'OgrenciID' WHEN 'DERS' THEN 'DersID' WHEN 'DERS_KAYIT' THEN 'KayitID' WHEN 'AKADEMISYEN' THEN 'AkademisyenID' WHEN 'FAKULTE' THEN 'FakulteID' WHEN 'BOLUM' THEN 'BolumID' WHEN 'DONEM' THEN 'DonemID' ELSE 'ProgramID' END+N'=@id'; EXEC sp_executesql @sql,N'@id int',@id=@KayitID; EXEC sys.sp_set_session_context @key=N'SilenKullanici',@value=NULL; END;
+BEGIN
+ SET NOCOUNT ON;
+ DECLARE @TabloTemiz sysname=UPPER(LTRIM(RTRIM(@TabloAdi))),@IdKolon sysname,@sql nvarchar(max),@ErrMsg nvarchar(4000),@ErrSev int,@ErrState int;
+ IF @TabloTemiz NOT IN(N'OGRENCI',N'DERS',N'DERS_KAYIT',N'AKADEMISYEN',N'FAKULTE',N'BOLUM',N'DONEM',N'DERS_PROGRAMI') BEGIN RAISERROR(N'Geçersiz tablo adı belirtildi.',16,1); RETURN; END;
+ SET @IdKolon=CASE @TabloTemiz WHEN N'OGRENCI' THEN N'OgrenciID' WHEN N'DERS' THEN N'DersID' WHEN N'DERS_KAYIT' THEN N'KayitID' WHEN N'AKADEMISYEN' THEN N'AkademisyenID' WHEN N'FAKULTE' THEN N'FakulteID' WHEN N'BOLUM' THEN N'BolumID' WHEN N'DONEM' THEN N'DonemID' ELSE N'ProgramID' END;
+ BEGIN TRY
+  BEGIN TRANSACTION;
+  EXEC sys.sp_set_session_context @key=N'SilenKullanici',@value=@SilenKullanici;
+  SET @sql=N'DELETE FROM dbo.'+QUOTENAME(@TabloTemiz)+N' WHERE '+QUOTENAME(@IdKolon)+N'=@id;';
+  EXEC sp_executesql @sql,N'@id int',@id=@KayitID;
+  EXEC sys.sp_set_session_context @key=N'SilenKullanici',@value=NULL;
+  COMMIT TRANSACTION;
+ END TRY
+ BEGIN CATCH
+  IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;
+  EXEC sys.sp_set_session_context @key=N'SilenKullanici',@value=NULL;
+  SELECT @ErrMsg=ERROR_MESSAGE(),@ErrSev=ERROR_SEVERITY(),@ErrState=ERROR_STATE();
+  IF @ErrState=0 SET @ErrState=1;
+  RAISERROR(@ErrMsg,@ErrSev,@ErrState);
+ END CATCH;
+END;
 GO

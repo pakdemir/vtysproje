@@ -123,8 +123,8 @@ button:disabled{opacity:.6;cursor:not-allowed}
 /* Filtre çubuğu */
 .filters{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:16px 20px;display:flex;align-items:end;gap:14px;flex-wrap:wrap;box-shadow:0 2px 8px rgba(15,23,42,.03)}
 .filters label{display:grid;gap:6px;min-width:200px;font-size:12.5px;font-weight:700;color:#334155}
-.filters input,.backup-select select{padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
-.filters input:focus,.backup-select select:focus{outline:none;border-color:#2563eb;background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
+.filters input,.backup-select select,.backup-select input{padding:9px 12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;font-size:13.5px;color:#0f172a;background:#f8fafc}
+.filters input:focus,.backup-select select:focus,.backup-select input:focus{outline:none;border-color:#2563eb;background:#ffffff;box-shadow:0 0 0 3px rgba(37,99,235,.12)}
 
 /* Kartlar ve hızlı erişim */
 .panel-card{background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;box-shadow:0 2px 8px rgba(15,23,42,.04);display:grid;gap:16px}

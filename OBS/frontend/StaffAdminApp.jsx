@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { api, can, colLabels, getSession, Icon, renderCell } from './api.jsx';
+import { api, can, colLabels, getSession, Icon, logoutSession, renderCell } from './api.jsx';
 import { formatGanoDisplay } from './ganoUtils.js';
 import { StudentPasswordModal } from './StudentPasswordModal.jsx';
 
@@ -109,7 +109,7 @@ export default function StaffAdminApp() {
           <strong>{session.displayName}</strong>
           <small>{session.roleLabel}</small>
         </span>
-        <button type="button" className="exit-icon" aria-label="Çıkış yap" title="Çıkış yap" onClick={() => { localStorage.clear(); location.href = '/giris'; }}>
+        <button type="button" className="exit-icon" aria-label="Çıkış yap" title="Çıkış yap" onClick={() => logoutSession()}>
           <Icon name="logout" />
         </button>
       </div>
@@ -228,6 +228,11 @@ function Report({ meta, bolumler = [], donemler = [] }) {
       if (type === 'ogrenciler') {
         url = `/rapor/ogrenciler?ad=${encodeURIComponent(ad)}&soyad=${encodeURIComponent(soyad)}`;
       } else if (type === 'transkript') {
+        if (!ogrenciNo.trim()) {
+          E('Lütfen öğrenci numarası giriniz.');
+          L(false);
+          return;
+        }
         url = `/rapor/transkript/${encodeURIComponent(ogrenciNo.trim())}`;
       } else if (type === 'akademisyen-programi') {
         url = `/rapor/akademisyen-programi${term.trim() ? `?donemId=${encodeURIComponent(term.trim())}` : ''}`;
@@ -351,6 +356,7 @@ function Report({ meta, bolumler = [], donemler = [] }) {
         <button type="button" className="btn-outline" onClick={load} disabled={loading}><Icon name="refresh" /><span>{loading ? 'Yükleniyor…' : 'Yenile'}</span></button>
         <button type="button" className="btn-pdf" onClick={() => exportFile('pdf')}><Icon name="pdf" /><span>PDF İndir</span></button>
         <button type="button" className="btn-excel" onClick={() => exportFile('xlsx')}><Icon name="excel" /><span>Excel İndir</span></button>
+        <button type="button" className="btn-outline" onClick={() => exportFile('csv')}><Icon name="excel" /><span>CSV İndir</span></button>
       </div>
     </section>
 
@@ -441,7 +447,7 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
   const slug = slugs[title], table = tableNames[slug];
   const supportsTermFilter = Boolean(slug && termFilterableSlugs.has(slug));
   const [selectedDonem, setSelectedDonem] = useState('');
-  const [rows, R] = useState([]), [err, E] = useState(''), [okMsg, setOkMsg] = useState(''), [file, F] = useState(null), [loading, L] = useState(false);
+  const [rows, R] = useState([]), [err, E] = useState(''), [okMsg, setOkMsg] = useState(''), [file, F] = useState(null), [importErrors, setImportErrors] = useState([]), [loading, L] = useState(false);
   const [editModal, setEditModal] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [editErr, setEditErr] = useState('');
@@ -563,21 +569,36 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
     }
   }
   async function imp() {
-    if (!file) return;
-    E(''); setOkMsg('');
+    if (!file) { E('Lütfen içe aktarmak için bir .csv veya .txt dosyası seçiniz.'); return; }
+    E(''); setOkMsg(''); setImportErrors([]);
     const fd = new FormData(); fd.append('file', file);
     try {
       const r = await api.post('/ogrenci/import', fd);
       const eklenen = Number(r.data?.eklenen || 0);
-      const hatali = Array.isArray(r.data?.hatalar) ? r.data.hatalar.length : 0;
+      const hatalar = Array.isArray(r.data?.hatalar) ? r.data.hatalar : [];
+      setImportErrors(hatalar);
       if (eklenen > 0) {
-        setOkMsg(`İçe aktarma tamamlandı. Eklenen: ${eklenen}${hatali ? `; hatalı satır: ${hatali}` : ''}.`);
+        setOkMsg(`İçe aktarma tamamlandı. Eklenen: ${eklenen}${hatalar.length ? `; hatalı satır: ${hatalar.length}` : ''}.`);
       } else {
-        E(`Kayıt eklenemedi; hatalı satır: ${hatali}`);
+        E(`Kayıt eklenemedi; hatalı satır: ${hatalar.length}`);
       }
       load();
+    } catch (ex) {
+      E(ex.response?.data?.hata || 'Dosya yüklenemedi.');
+    }
+  }
+  async function exportTableCsv() {
+    if (!slug) return;
+    E('');
+    try {
+      const r = await api.get(`/crud/${slug}/export-csv`, { responseType: 'blob' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(r.data);
+      a.download = `${slug}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
     } catch {
-      E('CSV yüklenemedi.');
+      E('CSV dışa aktarma başarısız oldu.');
     }
   }
 
@@ -598,6 +619,7 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
       </div>
       <div className="page-actions">
         <button type="button" className="btn-outline" onClick={() => load()} disabled={loading}><Icon name="refresh" /><span>{loading ? 'Yükleniyor…' : 'Yenile'}</span></button>
+        {slug && can(table, 'Okuma') && <button type="button" className="btn-excel" onClick={exportTableCsv}><Icon name="excel" /><span>CSV Dışa Aktar</span></button>}
         {slug && can(table, 'Ekleme') && <button type="button" className="btn-primary" onClick={add}>+ Yeni Kayıt</button>}
       </div>
     </section>
@@ -618,11 +640,18 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
     )}
 
     {title === 'Öğrenciler' && can('OGRENCI', 'Ekleme') && <article className="panel-card import-card">
-      <h3>CSV Öğrenci İçe Aktar</h3>
+      <h3>CSV / TXT Öğrenci İçe Aktar</h3>
       <div className="import-row">
-        <input type="file" accept=".csv" onChange={e => F(e.target.files[0])} />
+        <input type="file" accept=".csv,.txt" onChange={e => { F(e.target.files[0]); setImportErrors([]); }} />
         <button type="button" className="btn-primary" onClick={imp}>Yükle ve Kaydet</button>
       </div>
+      {importErrors.length > 0 && (
+        <ul className="pwd-rules" role="alert" aria-label="İçe aktarma hatalı satırlar">
+          {importErrors.slice(0, 10).map((it, idx) => (
+            <li key={idx}>Satır {it.satir}: {it.hata}</li>
+          ))}
+        </ul>
+      )}
     </article>}
 
     {err && <p className="error-banner" role="alert">{err}</p>}
@@ -986,17 +1015,21 @@ function Users() {
 }
 
 function Backup() {
+  const [klasor, setKlasor] = useState('C:\\OBS\\Yedekler');
   const [files, setFiles] = useState([]);
   const [selected, setSelected] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
-  async function load() {
+  async function load(dirOverride) {
     setErr('');
+    const targetDir = (dirOverride !== undefined ? dirOverride : klasor).trim();
     try {
-      const r = await api.get('/yedekler');
-      const list = Array.isArray(r.data) ? r.data : [];
+      const q = targetDir ? `?klasor=${encodeURIComponent(targetDir)}` : '';
+      const r = await api.get(`/yedekler${q}`);
+      const list = Array.isArray(r.data) ? r.data : (Array.isArray(r.data?.dosyalar) ? r.data.dosyalar : []);
+      if (r.data?.klasor) setKlasor(r.data.klasor);
       setFiles(list);
       setSelected(prev => (list.some(x => x.dosyaAdi === prev) ? prev : (list[0]?.dosyaAdi || '')));
     } catch (ex) {
@@ -1004,14 +1037,16 @@ function Backup() {
     }
   }
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(''); }, []);
 
   async function takeBackup() {
+    const trimmed = klasor.trim();
+    if (!trimmed) { setErr('Lütfen geçerli bir yedekleme klasörü yolu giriniz.'); return; }
     setBusy(true); setErr(''); setMsg('');
     try {
-      const r = await api.post('/yedekle');
+      const r = await api.post('/yedekle', { klasor: trimmed });
       setMsg(r.data?.mesaj || 'Veritabanı yedeği alındı.');
-      await load();
+      await load(trimmed);
     } catch (ex) {
       setErr(ex.response?.data?.hata || 'Yedek alma işlemi başarısız oldu.');
     } finally {
@@ -1020,16 +1055,18 @@ function Backup() {
   }
 
   async function restoreBackup() {
+    const trimmed = klasor.trim();
+    if (!trimmed) { setErr('Lütfen geçerli bir yedekleme klasörü yolu giriniz.'); return; }
     if (!selected) return;
     const confirmed = window.confirm(
-      `UYARI: "${selected}" yedeğinden geri dönülecek.\n\nBu işlem sırasında OBSDB veritabanı geçici olarak tek kullanıcı moduna alınacak, açık bağlantılar kapatılacak ve mevcut veriler seçilen yedekle değiştirilecektir.\n\nDevam etmek istiyor musunuz?`
+      `UYARI: "${trimmed}\\${selected}" yedeğinden geri dönülecek.\n\nBu işlem sırasında OBSDB veritabanı geçici olarak tek kullanıcı moduna alınacak, açık bağlantılar kapatılacak ve mevcut veriler seçilen yedekle değiştirilecektir.\n\nDevam etmek istiyor musunuz?`
     );
     if (!confirmed) return;
     setBusy(true); setErr(''); setMsg('');
     try {
-      const r = await api.post('/yedekten-don', { dosyaAdi: selected });
+      const r = await api.post('/yedekten-don', { dosyaAdi: selected, klasor: trimmed });
       setMsg(r.data?.mesaj || 'Veritabanı yedekten geri yüklendi.');
-      await load();
+      await load(trimmed);
     } catch (ex) {
       setErr(ex.response?.data?.hata || 'Yedekten dönme işlemi başarısız oldu.');
     } finally {
@@ -1043,11 +1080,11 @@ function Backup() {
         <span className="page-icon"><Icon name="lock" /></span>
         <div>
           <h1>Veritabanı Yedekleme ve Geri Yükleme</h1>
-          <p className="page-desc">OBSDB veritabanının tam yedeğini (.bak) alın veya mevcut bir yedekten geri dönün.</p>
+          <p className="page-desc">OBSDB veritabanının tam yedeğini (.bak) seçtiğiniz klasöre alın veya mevcut bir yedekten geri dönün.</p>
         </div>
       </div>
       <div className="page-actions">
-        <button type="button" className="btn-outline" onClick={load} disabled={busy}><Icon name="refresh" /><span>Yenile</span></button>
+        <button type="button" className="btn-outline" onClick={() => load()} disabled={busy}><Icon name="refresh" /><span>Yenile</span></button>
       </div>
     </section>
 
@@ -1056,10 +1093,23 @@ function Backup() {
         <h2>Yedekleme İşlemleri</h2>
         <span className="panel-chip">{files.length} yedek dosyası</span>
       </div>
-      <p className="error-banner" role="note">
-        Dikkat: Yedekten dönme işlemi sırasında veritabanı geçici olarak kapanacak, tüm aktif bağlantılar kesilecek ve mevcut veriler seçilen yedek dosyasındaki verilerle değiştirilecektir.
+      <p className="warning-banner" role="note">
+        Varsayım ve Uyarı: SQL Server servis hesabının belirtilen yedek klasörüne yazma/okuma izni bulunmalıdır. Yedekten dönme işlemi sırasında veritabanı geçici olarak SINGLE_USER moduna alınır, geri yükleme sonrası MULTI_USER moduna döndürülür.
       </p>
       <div className="backup-card">
+        <label className="backup-select">
+          Yedek Klasörü / Yolu
+          <input
+            type="text"
+            value={klasor}
+            onChange={e => setKlasor(e.target.value)}
+            placeholder="Ör. C:\OBS\Yedekler"
+            disabled={busy}
+          />
+        </label>
+        <button type="button" className="btn-outline" onClick={() => load()} disabled={busy}>
+          Klasörü Listele
+        </button>
         <button type="button" className="btn-primary" onClick={takeBackup} disabled={busy}>
           {busy ? 'İşlem yapılıyor…' : 'Yedekle'}
         </button>

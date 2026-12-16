@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, formatDate, formatSaat, Icon, renderCell } from './api.jsx';
+import { api, formatDate, formatSaat, getAuthState, Icon, logoutSession, renderCell } from './api.jsx';
 import { formatGanoDisplay } from './ganoUtils.js';
 
 const studentNav = [
@@ -43,7 +43,8 @@ export default function StudentLayout() {
   }, []);
 
   const profil = summary?.profil;
-  const fullName = profil ? `${profil.Ad} ${profil.Soyad}`.trim() : (localStorage.getItem('kullanici') || 'Öğrenci');
+  const authUsername = getAuthState().kullanici || '';
+  const fullName = profil ? `${profil.Ad} ${profil.Soyad}`.trim() : (authUsername || 'Öğrenci');
   const initials = fullName.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase() || 'ÖG';
   const sinifText = profil?.Sinif != null ? `${profil.Sinif}. Sınıf` : 'Belirtilmemiş';
   const crumbs = getStudentCrumb(locationObj.pathname);
@@ -64,7 +65,7 @@ export default function StudentLayout() {
             <span className="student-id-avatar">{initials}</span>
             <div className="student-id-main">
               <strong>{fullName}</strong>
-              <span className="student-no-pill">{profil?.OgrenciNo || localStorage.getItem('kullanici') || '—'}</span>
+              <span className="student-no-pill">{profil?.OgrenciNo || authUsername || '—'}</span>
             </div>
           </div>
           <div className="student-id-meta">
@@ -92,7 +93,7 @@ export default function StudentLayout() {
           <button
             type="button"
             className="student-logout-btn"
-            onClick={() => { localStorage.clear(); location.href = '/giris'; }}
+            onClick={() => logoutSession()}
           >
             <Icon name="logout" />
             <span>Güvenli Çıkış</span>

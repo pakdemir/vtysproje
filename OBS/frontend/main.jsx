@@ -1,7 +1,7 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
-import { api, Icon } from './api.jsx';
+import { api, getAuthState, hydrateAuthSession, Icon, isAuthenticated, logoutSession, setAuthSession } from './api.jsx';
 import { Login } from './Login.jsx';
 import { validateStudentPassword } from './StudentPasswordModal.jsx';
 import './style.css';
@@ -23,16 +23,17 @@ if (location.origin === 'http://localhost:5273' && 'serviceWorker' in navigator)
 
 function ChangePassword() {
   const [cur, C] = useState(''), [nxt, N] = useState(''), [rep, R] = useState(''), [err, E] = useState(''), [saving, S] = useState(false), nav = useNavigate();
-  if (!localStorage.getItem('token')) return <Navigate to="/giris" replace />;
+  const auth = getAuthState();
+  if (!isAuthenticated()) return <Navigate to="/giris" replace />;
   async function submit(e) {
     e.preventDefault(); E('');
     const validation = validateStudentPassword(nxt, rep);
     if (!validation.valid) { E(validation.error); return; }
     S(true);
     try {
-      await api.post('/auth/sifre-degistir', { mevcutSifre: cur, yeniSifre: nxt });
-      localStorage.setItem('mustChangePassword', '0');
-      nav(localStorage.getItem('rol') === 'Student' ? '/ogrenci' : '/', { replace: true });
+      const r = await api.post('/auth/sifre-degistir', { mevcutSifre: cur, yeniSifre: nxt });
+      setAuthSession({ ...auth, token: r.data?.token || auth.token, mustChangePassword: false });
+      nav(auth.rol === 'Student' ? '/ogrenci' : '/', { replace: true });
     } catch (ex) {
       if (!ex.response || ex.code === 'ECONNABORTED' || ex.response.status >= 500) E('Sunucuya bağlanılamadı. Lütfen daha sonra tekrar deneyin.');
       else if (ex.response.status === 401) E('Mevcut parola hatalı.');
@@ -63,14 +64,14 @@ function ChangePassword() {
         <button type="submit" className="login-submit" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Parolayı Güncelle ve Devam Et'}</button>
       </form>
       <div className="login-quick">
-        <button type="button" className="login-quick-btn" onClick={() => { localStorage.clear(); location.href = '/giris'; }}>Çıkış Yap</button>
+        <button type="button" className="login-quick-btn" onClick={() => logoutSession()}>Çıkış Yap</button>
       </div>
     </section>
   </main>;
 }
 
 function ForbiddenPage() {
-  const rol = localStorage.getItem('rol');
+  const rol = getAuthState().rol;
   const homePath = rol === 'Student' ? '/ogrenci' : '/';
   return <main className="login">
     <section className="login-card forbidden-card" role="alert" aria-label="403 Yetkisiz Erişim">
@@ -82,7 +83,7 @@ function ForbiddenPage() {
       </div>
       <div className="forbidden-actions">
         <Link className="login-submit forbidden-link" to={homePath}>Yetkili Olduğunuz Panele Dön</Link>
-        <button type="button" className="login-quick-btn" onClick={() => { localStorage.clear(); location.href = '/giris'; }}>Farklı Hesapla Giriş Yap</button>
+        <button type="button" className="login-quick-btn" onClick={() => logoutSession()}>Farklı Hesapla Giriş Yap</button>
       </div>
     </section>
   </main>;
@@ -93,16 +94,18 @@ function LoadingFallback() {
 }
 
 function RequireStudent() {
-  if (!localStorage.getItem('token')) return <Navigate to="/giris" replace />;
-  if (localStorage.getItem('mustChangePassword') === '1') return <Navigate to="/sifre-degistir" replace />;
-  if (localStorage.getItem('rol') !== 'Student') return <ForbiddenPage />;
+  const auth = getAuthState();
+  if (!isAuthenticated()) return <Navigate to="/giris" replace />;
+  if (auth.mustChangePassword) return <Navigate to="/sifre-degistir" replace />;
+  if (auth.rol !== 'Student') return <ForbiddenPage />;
   return <Suspense fallback={<LoadingFallback />}><StudentApp /></Suspense>;
 }
 
 function RequireStaffOrAdmin() {
-  if (!localStorage.getItem('token')) return <Navigate to="/giris" replace />;
-  if (localStorage.getItem('mustChangePassword') === '1') return <Navigate to="/sifre-degistir" replace />;
-  if (localStorage.getItem('rol') === 'Student') return <ForbiddenPage />;
+  const auth = getAuthState();
+  if (!isAuthenticated()) return <Navigate to="/giris" replace />;
+  if (auth.mustChangePassword) return <Navigate to="/sifre-degistir" replace />;
+  if (auth.rol === 'Student') return <ForbiddenPage />;
   return <Suspense fallback={<LoadingFallback />}><StaffAdminApp /></Suspense>;
 }
 
@@ -136,6 +139,18 @@ class ErrorBoundary extends React.Component {
 }
 
 function App() {
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    hydrateAuthSession().finally(() => {
+      if (active) setReady(true);
+    });
+    return () => { active = false; };
+  }, []);
+
+  if (!ready) return <LoadingFallback />;
+
   return <ErrorBoundary>
     <BrowserRouter>
       <Routes>

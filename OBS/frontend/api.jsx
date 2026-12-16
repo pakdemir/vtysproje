@@ -1,12 +1,93 @@
 import React from 'react';
 import axios from 'axios';
 
-export const api = axios.create({ baseURL: import.meta.env.VITE_API_URL, timeout: 10000 });
+// Token localStorage'da TUTULMAZ; oturum bellekte (in-memory) ve sunucu HttpOnly cookie (obs_auth) ile yönetilir.
+const emptyAuthState = () => ({
+  authenticated: false,
+  token: null,
+  kullanici: '',
+  rol: '',
+  mustChangePassword: false,
+  yetkiler: []
+});
+
+let authState = emptyAuthState();
+
+function purgeLegacyLocalStorage() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('token');
+      localStorage.removeItem('kullanici');
+      localStorage.removeItem('rol');
+      localStorage.removeItem('mustChangePassword');
+      localStorage.removeItem('yetkiler');
+    }
+  } catch {}
+}
+
+export function setAuthSession(data = {}) {
+  purgeLegacyLocalStorage();
+  authState = {
+    authenticated: Boolean(data.rol || data.kullanici || data.token),
+    token: data.token || authState.token || null,
+    kullanici: data.kullanici || '',
+    rol: data.rol || '',
+    mustChangePassword: Boolean(data.mustChangePassword),
+    yetkiler: Array.isArray(data.yetkiler) ? data.yetkiler : []
+  };
+  return authState;
+}
+
+export function clearAuthSession() {
+  purgeLegacyLocalStorage();
+  authState = emptyAuthState();
+}
+
+export function getAuthState() {
+  return authState;
+}
+
+export function isAuthenticated() {
+  return Boolean(authState.authenticated);
+}
+
+export const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL,
+  withCredentials: true,
+  timeout: 10000
+});
+
 api.interceptors.request.use(c => {
-  const token = localStorage.getItem('token');
-  if (token) c.headers.Authorization = `Bearer ${token}`;
+  if (authState.token) c.headers.Authorization = `Bearer ${authState.token}`;
   return c;
 });
+
+export async function hydrateAuthSession(apiClient = api) {
+  purgeLegacyLocalStorage();
+  try {
+    const r = await apiClient.get('/auth/me');
+    if (r.data?.rol) {
+      setAuthSession({
+        token: authState.token,
+        kullanici: r.data.kullanici || '',
+        rol: r.data.rol || '',
+        mustChangePassword: Boolean(r.data.mustChangePassword),
+        yetkiler: Array.isArray(r.data.yetkiler) ? r.data.yetkiler : []
+      });
+      return true;
+    }
+  } catch {}
+  clearAuthSession();
+  return false;
+}
+
+export async function logoutSession(apiClient = api) {
+  try {
+    await apiClient.post('/auth/logout');
+  } catch {}
+  clearAuthSession();
+  if (typeof location !== 'undefined') location.href = '/giris';
+}
 
 export const colLabels = {
   OgrenciID: 'ID', OgrenciNo: 'Öğrenci No', Ad: 'Ad', Soyad: 'Soyad', Unvan: 'Unvan',
@@ -15,33 +96,29 @@ export const colLabels = {
   DersID: 'Ders ID', DersKodu: 'Ders Kodu', DersAdi: 'Ders Adı', AKTS: 'AKTS', Kredi: 'Kredi',
   ProgramID: 'Program ID', DonemID: 'Dönem ID', AkademikYil: 'Akademik Yıl', Yil: 'Yıl', Yariyil: 'Yarıyıl',
   BaslangicTarihi: 'Başlangıç', BitisTarihi: 'Bitiş', Derslik: 'Derslik', Gun: 'Gün',
-  Saat: 'Saat', BitisSaati: 'Bitiş Saati', Akademisyen: 'Öğretim Elemanı', KayitID: 'Kayıt ID',
+  Saat: 'Saat', BitisSaati: 'Bitiş Saati', Akademisyen: 'Öğretim Elemanı', AkademisyenAdi: 'Öğretim Elemanı',
+  AkademisyenAdSoyad: 'Öğretim Elemanı', KayitID: 'Kayıt ID', OgrenciAdSoyad: 'Öğrenci Ad Soyad',
+  KayitliOgrenciSayisi: 'Kayıtlı Öğrenci', VizeOrtalamasi: 'Vize Ort.', FinalOrtalamasi: 'Final Ort.',
+  GenelOrtalama: 'Genel Ort.', GecenOgrenciSayisi: 'Geçen', KalanOgrenciSayisi: 'Kalan', BasariYuzdesi: 'Başarı %',
+  ToplamOgrenciSayisi: 'Öğrenci Sayısı', ToplamDersSayisi: 'Ders Sayısı', ToplamAkademisyenSayisi: 'Akademisyen',
+  ToplamKayitSayisi: 'Ders Kaydı', BolumOrtalamasi: 'Bölüm Ort.',
   VizeNotu: 'Vize', FinalNotu: 'Final', BasariNotu: 'Başarı Notu', HarfNotu: 'Harf Notu', Katsayi: 'Katsayı', AgirlikliPuan: 'Ağırlıklı Puan', Durum: 'Durum', DonemAdi: 'Dönem', DonemAktif: 'Aktif Dönem', TekrarDurumu: 'Tekrar', GanoHesabinaDahil: 'GANO Dahil', KullaniciID: 'ID',
   KullaniciAdi: 'Kullanıcı Adı', Rol: 'Rol', Aktif: 'Durum', SilinenID: 'ID',
   TabloAdi: 'Tablo', Aciklama: 'Açıklama', SilenKullanici: 'Silen Kullanıcı', SilinmeTarihi: 'Silinme Tarihi'
 };
 
 export function can(table, action) {
-  if (localStorage.getItem('rol') === 'Admin') return true;
-  try {
-    return (JSON.parse(localStorage.getItem('yetkiler') || '[]')
-      .find(x => x.TabloAdi?.toLowerCase() === table.toLowerCase()) || {})[action] === true;
-  } catch {
-    return false;
-  }
+  if (authState.rol === 'Admin') return true;
+  if (!table || !action) return false;
+  const match = (authState.yetkiler || []).find(
+    x => x.TabloAdi?.toLowerCase() === table.toLowerCase()
+  );
+  return Boolean(match && match[action] === true);
 }
 
 export function getSession() {
-  const rawRole = localStorage.getItem('rol') || '';
-  let username = localStorage.getItem('kullanici') || '';
-  try {
-    const token = localStorage.getItem('token') || '';
-    if (token.includes('.')) {
-      const b64 = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      const payload = JSON.parse(decodeURIComponent(escape(atob(b64))));
-      username = username || payload['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/name'] || payload.unique_name || payload.name || '';
-    }
-  } catch {}
+  const rawRole = authState.rol || '';
+  const username = authState.kullanici || '';
   const isAdmin = rawRole === 'Admin';
   const isStudent = rawRole === 'Student';
   const roleLabel = isAdmin ? 'Yönetici' : isStudent ? 'Öğrenci' : 'Personel';

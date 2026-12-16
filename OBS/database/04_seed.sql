@@ -1,14 +1,50 @@
-﻿USE OBSDB;
+﻿-- ============================================================================
+-- 04_seed.sql — İlk kurulum başlangıç verileri (Mevcut verileri korur, tekrar çalıştırılabilir)
+-- Not: OBSDB zaten öğrenci verisi içeriyorsa mevcut kayıtları korumak için atlanır.
+-- ============================================================================
+
+USE OBSDB;
 GO
+
+SET ANSI_NULLS ON;
+SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
+GO
+
+IF EXISTS (SELECT 1 FROM dbo.OGRENCI)
+BEGIN
+    PRINT N'OBSDB zaten öğrenci verisi içeriyor; mevcut kayıtları korumak için 04_seed.sql atlandı.';
+    RETURN;
+END;
+
 BEGIN TRANSACTION;
-MERGE dbo.FAKULTE AS t USING (VALUES (N'Mühendislik Fakültesi'),(N'İktisadi ve İdari Bilimler Fakültesi')) s(FakulteAdi) ON t.FakulteAdi=s.FakulteAdi WHEN NOT MATCHED THEN INSERT(FakulteAdi) VALUES(s.FakulteAdi);
-MERGE dbo.BOLUM AS t USING (VALUES (N'Mühendislik Fakültesi',N'Bilgisayar Mühendisliği'),(N'Mühendislik Fakültesi',N'Elektrik-Elektronik Mühendisliği'),(N'İktisadi ve İdari Bilimler Fakültesi',N'İşletme')) s(FakulteAdi,BolumAdi) ON t.BolumAdi=s.BolumAdi AND t.FakulteID=(SELECT FakulteID FROM dbo.FAKULTE WHERE FakulteAdi=s.FakulteAdi) WHEN NOT MATCHED THEN INSERT(FakulteID,BolumAdi) VALUES((SELECT FakulteID FROM dbo.FAKULTE WHERE FakulteAdi=s.FakulteAdi),s.BolumAdi);
-MERGE dbo.AKADEMISYEN AS t USING (VALUES (N'Bilgisayar Mühendisliği',N'Ayşe',N'Yılmaz',N'Doç. Dr.',N'ayse.yilmaz@obs.edu.tr'),(N'Bilgisayar Mühendisliği',N'Mehmet',N'Kaya',N'Dr. Öğr. Üyesi',N'mehmet.kaya@obs.edu.tr'),(N'Elektrik-Elektronik Mühendisliği',N'Elif',N'Demir',N'Prof. Dr.',N'elif.demir@obs.edu.tr'),(N'İşletme',N'Can',N'Öztürk',N'Doç. Dr.',N'can.ozturk@obs.edu.tr')) s(BolumAdi,Ad,Soyad,Unvan,Email) ON t.Email=s.Email WHEN NOT MATCHED THEN INSERT(BolumID,Ad,Soyad,Unvan,Email) VALUES((SELECT BolumID FROM dbo.BOLUM WHERE BolumAdi=s.BolumAdi),s.Ad,s.Soyad,s.Unvan,s.Email);
-MERGE dbo.DONEM AS t USING (VALUES (2025,1,CONVERT(date,'2025-09-15'),CONVERT(date,'2026-01-15')),(2025,2,CONVERT(date,'2026-02-16'),CONVERT(date,'2026-06-19'))) s(Yil,Yariyil,BaslangicTarihi,BitisTarihi) ON t.Yil=s.Yil AND t.Yariyil=s.Yariyil WHEN NOT MATCHED THEN INSERT(Yil,Yariyil,BaslangicTarihi,BitisTarihi) VALUES(s.Yil,s.Yariyil,s.BaslangicTarihi,s.BitisTarihi);
-MERGE dbo.DERS_PROGRAMI AS t USING (VALUES (N'A-101',N'ayse.yilmaz@obs.edu.tr',2025,1,N'Pazartesi',CONVERT(time,'09:00')),(N'A-203',N'mehmet.kaya@obs.edu.tr',2025,1,N'Salı',CONVERT(time,'13:00')),(N'B-105',N'elif.demir@obs.edu.tr',2025,1,N'Çarşamba',CONVERT(time,'10:00')),(N'C-210',N'can.ozturk@obs.edu.tr',2025,2,N'Perşembe',CONVERT(time,'14:00'))) s(Derslik,Email,Yil,Yariyil,Gun,Saat) ON t.Derslik=s.Derslik AND t.AkademisyenID=(SELECT AkademisyenID FROM dbo.AKADEMISYEN WHERE Email=s.Email) AND t.DonemID=(SELECT DonemID FROM dbo.DONEM WHERE Yil=s.Yil AND Yariyil=s.Yariyil) WHEN NOT MATCHED THEN INSERT(Derslik,AkademisyenID,DonemID,Gun,Saat) VALUES(s.Derslik,(SELECT AkademisyenID FROM dbo.AKADEMISYEN WHERE Email=s.Email),(SELECT DonemID FROM dbo.DONEM WHERE Yil=s.Yil AND Yariyil=s.Yariyil),s.Gun,s.Saat);
-MERGE dbo.DERS AS t USING (VALUES (N'Bilgisayar Mühendisliği','BM101',N'Programlamaya Giriş',6,4,N'A-101'),(N'Bilgisayar Mühendisliği','BM202',N'Veri Tabanı Yönetimi',6,4,N'A-203'),(N'Elektrik-Elektronik Mühendisliği','EE101',N'Devre Analizi',5,3,N'B-105'),(N'İşletme','ISL101',N'İşletmeye Giriş',5,3,N'C-210')) s(BolumAdi,DersKodu,DersAdi,AKTS,Kredi,Derslik) ON t.DersKodu=s.DersKodu WHEN NOT MATCHED THEN INSERT(BolumID,DersKodu,DersAdi,AKTS,Kredi,ProgramID) VALUES((SELECT BolumID FROM dbo.BOLUM WHERE BolumAdi=s.BolumAdi),s.DersKodu,s.DersAdi,s.AKTS,s.Kredi,(SELECT ProgramID FROM dbo.DERS_PROGRAMI WHERE Derslik=s.Derslik));
-MERGE dbo.OGRENCI AS t USING (VALUES ('2025001',N'Bilgisayar Mühendisliği',N'Deniz',N'Arslan',N'deniz.arslan@ogrenci.edu.tr','05320000001'),('2025002',N'Bilgisayar Mühendisliği',N'Ece',N'Şahin',N'ece.sahin@ogrenci.edu.tr','05320000002'),('2025003',N'Elektrik-Elektronik Mühendisliği',N'Burak',N'Çelik',N'burak.celik@ogrenci.edu.tr','05320000003'),('2025004',N'İşletme',N'Zeynep',N'Koç',N'zeynep.koc@ogrenci.edu.tr','05320000004')) s(OgrenciNo,BolumAdi,Ad,Soyad,Email,Telefon) ON t.OgrenciNo=s.OgrenciNo WHEN NOT MATCHED THEN INSERT(OgrenciNo,BolumID,Ad,Soyad,Email,Telefon) VALUES(s.OgrenciNo,(SELECT BolumID FROM dbo.BOLUM WHERE BolumAdi=s.BolumAdi),s.Ad,s.Soyad,s.Email,s.Telefon);
-MERGE dbo.DERS_KAYIT AS t USING (VALUES ('2025001','BM101',85,90),('2025001','BM202',75,80),('2025002','BM101',65,70),('2025003','EE101',90,88),('2025004','ISL101',55,60)) s(OgrenciNo,DersKodu,VizeNotu,FinalNotu) ON t.OgrenciID=(SELECT OgrenciID FROM dbo.OGRENCI WHERE OgrenciNo=s.OgrenciNo) AND t.DersID=(SELECT DersID FROM dbo.DERS WHERE DersKodu=s.DersKodu) WHEN NOT MATCHED THEN INSERT(OgrenciID,DersID,VizeNotu,FinalNotu) VALUES((SELECT OgrenciID FROM dbo.OGRENCI WHERE OgrenciNo=s.OgrenciNo),(SELECT DersID FROM dbo.DERS WHERE DersKodu=s.DersKodu),s.VizeNotu,s.FinalNotu);
+
+MERGE dbo.FAKULTE AS t
+USING (VALUES (N'Mühendislik Fakültesi'), (N'İktisadi ve İdari Bilimler Fakültesi')) s(FakulteAdi)
+ON t.FakulteAdi = s.FakulteAdi
+WHEN NOT MATCHED THEN INSERT (FakulteAdi) VALUES (s.FakulteAdi);
+
+MERGE dbo.BOLUM AS t
+USING (VALUES
+    (N'Mühendislik Fakültesi', N'Bilgisayar Mühendisliği'),
+    (N'Mühendislik Fakültesi', N'Elektrik-Elektronik Mühendisliği'),
+    (N'İktisadi ve İdari Bilimler Fakültesi', N'İşletme')
+) s(FakulteAdi, BolumAdi)
+ON t.BolumAdi = s.BolumAdi
+   AND t.FakulteID = (SELECT TOP 1 FakulteID FROM dbo.FAKULTE WHERE FakulteAdi = s.FakulteAdi)
+WHEN NOT MATCHED THEN
+    INSERT (FakulteID, BolumAdi)
+    VALUES ((SELECT TOP 1 FakulteID FROM dbo.FAKULTE WHERE FakulteAdi = s.FakulteAdi), s.BolumAdi);
+
+MERGE dbo.DONEM AS t
+USING (VALUES
+    (2025, 1, CONVERT(date, '2025-09-15'), CONVERT(date, '2026-01-15')),
+    (2025, 2, CONVERT(date, '2026-02-16'), CONVERT(date, '2026-06-19'))
+) s(Yil, Yariyil, BaslangicTarihi, BitisTarihi)
+ON t.Yil = s.Yil AND t.Yariyil = s.Yariyil
+WHEN NOT MATCHED THEN
+    INSERT (Yil, Yariyil, BaslangicTarihi, BitisTarihi)
+    VALUES (s.Yil, s.Yariyil, s.BaslangicTarihi, s.BitisTarihi);
+
 COMMIT TRANSACTION;
 GO

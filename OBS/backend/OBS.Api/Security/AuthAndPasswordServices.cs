@@ -15,7 +15,8 @@ public sealed record UserAccount(
     string Rol,
     bool Aktif,
     bool MustChangePassword,
-    int? OgrenciID);
+    int? OgrenciID,
+    int TokenVersion = 1);
 
 public sealed record StudentRecord(
     int OgrenciID,
