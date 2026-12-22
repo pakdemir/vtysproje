@@ -1,5 +1,3 @@
-﻿
-
 USE OBSDB;
 GO
 
@@ -39,7 +37,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @AktifDonemID INT = (
+    DECLARE @AktifDonemID int = (
         SELECT TOP 1 DonemID
         FROM dbo.DONEM
         ORDER BY Aktif DESC, Yil DESC, Yariyil DESC
@@ -151,31 +149,46 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @SilenKullanici NVARCHAR(60) = COALESCE(
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'SilenKullanici')),
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'CurrentUser')),
-        CONVERT(NVARCHAR(60), SUSER_SNAME()),
+    DECLARE @SilenKullanici nvarchar(100) = COALESCE(
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')),
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')),
+        CONVERT(nvarchar(100), SUSER_SNAME()),
         N'Sistem'
     );
 
     EXEC sys.sp_set_session_context N'CascadeDeleteFromOgrenci', 1;
 
     INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT N'DERS_KAYIT', dk.KayitID,
-           CONCAT(N'Öğrenci silinmesiyle silindi. Öğrenci: ', d.Ad, N' ', d.Soyad, N' (', d.OgrenciNo, N'), Ders ID: ', dk.DersID),
-           @SilenKullanici, GETDATE()
+    SELECT
+        N'DERS_KAYIT',
+        dk.KayitID,
+        CONCAT(N'Öğrenci silinmesiyle silindi. Öğrenci: ', d.Ad, N' ', d.Soyad, N' (', d.OgrenciNo, N'), Ders ID: ', dk.DersID),
+        @SilenKullanici,
+        GETDATE()
     FROM deleted d
     INNER JOIN dbo.DERS_KAYIT dk ON d.OgrenciID = dk.OgrenciID;
 
-    DELETE dk FROM dbo.DERS_KAYIT dk INNER JOIN deleted d ON dk.OgrenciID = d.OgrenciID;
+    DELETE dk
+    FROM dbo.DERS_KAYIT dk
+    INNER JOIN deleted d ON dk.OgrenciID = d.OgrenciID;
+
+    UPDATE k
+    SET k.OgrenciID = NULL
+    FROM dbo.KULLANICI k
+    INNER JOIN deleted d ON k.OgrenciID = d.OgrenciID;
 
     INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT N'OGRENCI', d.OgrenciID,
-           CONCAT(N'Öğrenci silindi: ', d.Ad, N' ', d.Soyad, N' (No: ', d.OgrenciNo, N')'),
-           @SilenKullanici, GETDATE()
+    SELECT
+        N'OGRENCI',
+        d.OgrenciID,
+        CONCAT(N'Öğrenci silindi: ', d.Ad, N' ', d.Soyad, N' (No: ', d.OgrenciNo, N')'),
+        @SilenKullanici,
+        GETDATE()
     FROM deleted d;
 
-    DELETE o FROM dbo.OGRENCI o INNER JOIN deleted d ON o.OgrenciID = d.OgrenciID;
+    DELETE o
+    FROM dbo.OGRENCI o
+    INNER JOIN deleted d ON o.OgrenciID = d.OgrenciID;
 
     EXEC sys.sp_set_session_context N'CascadeDeleteFromOgrenci', NULL;
 END;
@@ -187,19 +200,22 @@ AFTER DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF CAST(SESSION_CONTEXT(N'CascadeDeleteFromOgrenci') AS INT) = 1 RETURN;
+    IF CAST(SESSION_CONTEXT(N'CascadeDeleteFromOgrenci') AS int) = 1 RETURN;
 
-    DECLARE @SilenKullanici NVARCHAR(60) = COALESCE(
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'SilenKullanici')),
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'CurrentUser')),
-        CONVERT(NVARCHAR(60), SUSER_SNAME()),
+    DECLARE @SilenKullanici nvarchar(100) = COALESCE(
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')),
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')),
+        CONVERT(nvarchar(100), SUSER_SNAME()),
         N'Sistem'
     );
 
     INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT N'DERS_KAYIT', d.KayitID,
-           CONCAT(N'Ders kaydı silindi (Öğrenci ID: ', d.OgrenciID, N', Ders ID: ', d.DersID, N', Harf: ', ISNULL(d.HarfNotu, N'-'), N')'),
-           @SilenKullanici, GETDATE()
+    SELECT
+        N'DERS_KAYIT',
+        d.KayitID,
+        CONCAT(N'Ders kaydı silindi (Öğrenci ID: ', d.OgrenciID, N', Ders ID: ', d.DersID, N', Harf: ', ISNULL(d.HarfNotu, N'-'), N')'),
+        @SilenKullanici,
+        GETDATE()
     FROM deleted d;
 END;
 GO
@@ -211,31 +227,122 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    DECLARE @SilenKullanici NVARCHAR(60) = COALESCE(
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'SilenKullanici')),
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'CurrentUser')),
-        CONVERT(NVARCHAR(60), SUSER_SNAME()),
+    DECLARE @SilenKullanici nvarchar(100) = COALESCE(
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')),
+        CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')),
+        CONVERT(nvarchar(100), SUSER_SNAME()),
         N'Sistem'
     );
 
     INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT N'DERS', d.DersID, CONCAT(N'Ders silindi: ', d.DersKodu, N' - ', d.DersAdi), @SilenKullanici, GETDATE()
+    SELECT
+        N'DERS',
+        d.DersID,
+        CONCAT(N'Ders silindi: ', d.DersKodu, N' - ', d.DersAdi),
+        @SilenKullanici,
+        GETDATE()
     FROM deleted d;
 END;
 GO
 
-CREATE OR ALTER TRIGGER dbo.trg_AKADEMISYEN_Sil ON dbo.AKADEMISYEN AFTER DELETE AS
-BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'AKADEMISYEN',AkademisyenID,CONCAT(Ad,N' ',Soyad),COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
+CREATE OR ALTER TRIGGER dbo.trg_AKADEMISYEN_Sil
+ON dbo.AKADEMISYEN
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'AKADEMISYEN',
+        AkademisyenID,
+        CONCAT(Unvan, N' ', Ad, N' ', Soyad),
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
 GO
-CREATE OR ALTER TRIGGER dbo.trg_FAKULTE_Sil ON dbo.FAKULTE AFTER DELETE AS
-BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'FAKULTE',FakulteID,FakulteAdi,COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
+
+CREATE OR ALTER TRIGGER dbo.trg_FAKULTE_Sil
+ON dbo.FAKULTE
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'FAKULTE',
+        FakulteID,
+        FakulteAdi,
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
 GO
-CREATE OR ALTER TRIGGER dbo.trg_BOLUM_Sil ON dbo.BOLUM AFTER DELETE AS
-BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'BOLUM',BolumID,BolumAdi,COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
+
+CREATE OR ALTER TRIGGER dbo.trg_BOLUM_Sil
+ON dbo.BOLUM
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'BOLUM',
+        BolumID,
+        BolumAdi,
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
 GO
-CREATE OR ALTER TRIGGER dbo.trg_DONEM_Sil ON dbo.DONEM AFTER DELETE AS
-BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'DONEM',DonemID,CONCAT(Yil,N' - ',Yariyil,N'. Yarıyıl'),COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
+
+CREATE OR ALTER TRIGGER dbo.trg_DONEM_Sil
+ON dbo.DONEM
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'DONEM',
+        DonemID,
+        CONCAT(ISNULL(AkademikYil, CONCAT(Yil, N'-', Yil + 1)), N' - ', Yariyil, N'. Yarıyıl'),
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
 GO
-CREATE OR ALTER TRIGGER dbo.trg_DERS_PROGRAMI_Sil ON dbo.DERS_PROGRAMI AFTER DELETE AS
-BEGIN SET NOCOUNT ON; INSERT INTO dbo.SILINEN_KAYITLAR(TabloAdi,KayitID,Aciklama,SilenKullanici,SilinmeTarihi) SELECT N'DERS_PROGRAMI',ProgramID,CONCAT(Derslik,N' ',Gun,N' ',Saat),COALESCE(CONVERT(NVARCHAR(60),SESSION_CONTEXT(N'SilenKullanici')),N'Sistem'),GETDATE() FROM deleted; END;
+
+CREATE OR ALTER TRIGGER dbo.trg_DERS_PROGRAMI_Sil
+ON dbo.DERS_PROGRAMI
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'DERS_PROGRAMI',
+        ProgramID,
+        CONCAT(Derslik, N' ', Gun, N' ', CONVERT(varchar(5), Saat, 108), CASE WHEN BitisSaati IS NOT NULL THEN N'-' + CONVERT(varchar(5), BitisSaati, 108) ELSE N'' END),
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
+GO
+
+CREATE OR ALTER TRIGGER dbo.trg_DERSLIK_Sil
+ON dbo.DERSLIK
+AFTER DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
+    SELECT
+        N'DERSLIK',
+        DerslikID,
+        DerslikAdi,
+        COALESCE(CONVERT(nvarchar(100), SESSION_CONTEXT(N'SilenKullanici')), CONVERT(nvarchar(100), SESSION_CONTEXT(N'CurrentUser')), CONVERT(nvarchar(100), SUSER_SNAME()), N'Sistem'),
+        GETDATE()
+    FROM deleted;
+END;
 GO

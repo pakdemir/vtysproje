@@ -5,6 +5,222 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 GO
 
+IF COL_LENGTH(N'dbo.DONEM', N'AkademikYil') IS NULL
+    ALTER TABLE dbo.DONEM ADD AkademikYil nvarchar(12) NULL;
+
+IF COL_LENGTH(N'dbo.DONEM', N'Aktif') IS NULL
+    ALTER TABLE dbo.DONEM ADD Aktif bit NOT NULL CONSTRAINT DF_DONEM_Aktif DEFAULT (0);
+GO
+
+UPDATE dbo.DONEM
+SET AkademikYil = CONCAT(Yil, N'-', Yil + 1)
+WHERE AkademikYil IS NULL OR LTRIM(RTRIM(AkademikYil)) = N'';
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.DONEM')
+      AND name = N'CK_DONEM_Yariyil'
+      AND definition NOT LIKE N'%3%'
+)
+BEGIN
+    ALTER TABLE dbo.DONEM DROP CONSTRAINT CK_DONEM_Yariyil;
+    ALTER TABLE dbo.DONEM ADD CONSTRAINT CK_DONEM_Yariyil CHECK (Yariyil IN (1, 2, 3));
+END;
+GO
+
+IF COL_LENGTH(N'dbo.OGRENCI', N'Adres') IS NULL
+    ALTER TABLE dbo.OGRENCI ADD Adres nvarchar(300) NULL;
+
+IF COL_LENGTH(N'dbo.OGRENCI', N'Sinif') IS NULL
+    ALTER TABLE dbo.OGRENCI ADD Sinif tinyint NULL;
+
+IF COL_LENGTH(N'dbo.OGRENCI', N'Sube') IS NULL
+    ALTER TABLE dbo.OGRENCI ADD Sube nvarchar(10) NULL;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.OGRENCI')
+      AND name = N'CK_OGRENCI_Sinif'
+)
+BEGIN
+    ALTER TABLE dbo.OGRENCI
+        ADD CONSTRAINT CK_OGRENCI_Sinif CHECK (Sinif IS NULL OR Sinif BETWEEN 1 AND 6);
+END;
+GO
+
+IF OBJECT_ID(N'dbo.DERSLIK', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DERSLIK (
+        DerslikID  int IDENTITY(1,1) NOT NULL CONSTRAINT PK_DERSLIK PRIMARY KEY,
+        DerslikAdi nvarchar(50)      NOT NULL CONSTRAINT UQ_DERSLIK_DerslikAdi UNIQUE,
+        Kapasite   int               NULL,
+        Konum      nvarchar(100)     NULL,
+        CONSTRAINT CK_DERSLIK_Kapasite CHECK (Kapasite IS NULL OR Kapasite > 0)
+    );
+END;
+GO
+
+IF COL_LENGTH(N'dbo.DERS_PROGRAMI', N'DersID') IS NULL
+    ALTER TABLE dbo.DERS_PROGRAMI ADD DersID int NULL;
+
+IF COL_LENGTH(N'dbo.DERS_PROGRAMI', N'BitisSaati') IS NULL
+    ALTER TABLE dbo.DERS_PROGRAMI ADD BitisSaati time NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_DP_DERS')
+BEGIN
+    ALTER TABLE dbo.DERS_PROGRAMI
+        ADD CONSTRAINT FK_DP_DERS FOREIGN KEY (DersID) REFERENCES dbo.DERS (DersID);
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.DERS_PROGRAMI')
+      AND name = N'CK_DP_Saat'
+)
+BEGIN
+    ALTER TABLE dbo.DERS_PROGRAMI
+        ADD CONSTRAINT CK_DP_Saat CHECK (BitisSaati IS NULL OR BitisSaati > Saat);
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_DP_DersID'
+      AND object_id = OBJECT_ID(N'dbo.DERS_PROGRAMI')
+)
+BEGIN
+    CREATE INDEX IX_DP_DersID ON dbo.DERS_PROGRAMI (DersID);
+END;
+GO
+
+IF COL_LENGTH(N'dbo.DERS_KAYIT', N'DonemID') IS NULL
+    ALTER TABLE dbo.DERS_KAYIT ADD DonemID int NULL;
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_DK_DONEM')
+BEGIN
+    ALTER TABLE dbo.DERS_KAYIT
+        ADD CONSTRAINT FK_DK_DONEM FOREIGN KEY (DonemID) REFERENCES dbo.DONEM (DonemID);
+END;
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.key_constraints
+    WHERE name = N'UQ_DK_Ogrenci_Ders'
+      AND parent_object_id = OBJECT_ID(N'dbo.DERS_KAYIT')
+)
+BEGIN
+    ALTER TABLE dbo.DERS_KAYIT DROP CONSTRAINT UQ_DK_Ogrenci_Ders;
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'UX_DERS_KAYIT_Ogrenci_Ders_Donem'
+      AND object_id = OBJECT_ID(N'dbo.DERS_KAYIT')
+)
+BEGIN
+    CREATE UNIQUE INDEX UX_DERS_KAYIT_Ogrenci_Ders_Donem
+        ON dbo.DERS_KAYIT (OgrenciID, DersID, DonemID);
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_DERS_KAYIT_Ogrenci_Donem'
+      AND object_id = OBJECT_ID(N'dbo.DERS_KAYIT')
+)
+BEGIN
+    CREATE INDEX IX_DERS_KAYIT_Ogrenci_Donem
+        ON dbo.DERS_KAYIT (OgrenciID, DonemID)
+        INCLUDE (DersID, VizeNotu, FinalNotu, HarfNotu);
+END;
+GO
+
+IF EXISTS (
+    SELECT 1
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = N'dbo'
+      AND TABLE_NAME   = N'KULLANICI'
+      AND COLUMN_NAME  = N'SifreHash'
+      AND IS_NULLABLE  = 'NO'
+)
+    ALTER TABLE dbo.KULLANICI ALTER COLUMN SifreHash varchar(256) NULL;
+
+IF COL_LENGTH(N'dbo.KULLANICI', N'AdSoyad') IS NULL
+    ALTER TABLE dbo.KULLANICI ADD AdSoyad nvarchar(100) NULL;
+
+IF COL_LENGTH(N'dbo.KULLANICI', N'OgrenciID') IS NULL
+    ALTER TABLE dbo.KULLANICI ADD OgrenciID int NULL;
+
+IF COL_LENGTH(N'dbo.KULLANICI', N'AkademisyenID') IS NULL
+    ALTER TABLE dbo.KULLANICI ADD AkademisyenID int NULL;
+
+IF COL_LENGTH(N'dbo.KULLANICI', N'MustChangePassword') IS NULL
+    ALTER TABLE dbo.KULLANICI
+        ADD MustChangePassword bit NOT NULL
+            CONSTRAINT DF_KULLANICI_MustChangePassword DEFAULT (0);
+
+IF COL_LENGTH(N'dbo.KULLANICI', N'TokenVersion') IS NULL
+    ALTER TABLE dbo.KULLANICI
+        ADD TokenVersion int NOT NULL
+            CONSTRAINT DF_KULLANICI_TokenVersion DEFAULT (1);
+GO
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_KULLANICI_OGRENCI')
+BEGIN
+    ALTER TABLE dbo.KULLANICI
+        ADD CONSTRAINT FK_KULLANICI_OGRENCI FOREIGN KEY (OgrenciID) REFERENCES dbo.OGRENCI (OgrenciID);
+END;
+
+IF NOT EXISTS (SELECT 1 FROM sys.foreign_keys WHERE name = N'FK_KULLANICI_AKADEMISYEN')
+BEGIN
+    ALTER TABLE dbo.KULLANICI
+        ADD CONSTRAINT FK_KULLANICI_AKADEMISYEN FOREIGN KEY (AkademisyenID) REFERENCES dbo.AKADEMISYEN (AkademisyenID);
+END;
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_KULLANICI_OgrenciID'
+      AND object_id = OBJECT_ID(N'dbo.KULLANICI')
+)
+BEGIN
+    CREATE INDEX IX_KULLANICI_OgrenciID
+        ON dbo.KULLANICI (OgrenciID);
+END;
+
+IF EXISTS (
+    SELECT 1
+    FROM sys.check_constraints
+    WHERE parent_object_id = OBJECT_ID(N'dbo.KULLANICI')
+      AND name = N'CK_KULLANICI_Rol'
+      AND (definition NOT LIKE N'%Student%' OR definition NOT LIKE N'%Staff%')
+)
+BEGIN
+    ALTER TABLE dbo.KULLANICI DROP CONSTRAINT CK_KULLANICI_Rol;
+    ALTER TABLE dbo.KULLANICI
+        ADD CONSTRAINT CK_KULLANICI_Rol CHECK (Rol IN ('Admin', 'Kullanici', 'Staff', 'Student'));
+END;
+GO
+
+IF EXISTS (
+    SELECT 1
+    FROM INFORMATION_SCHEMA.COLUMNS
+    WHERE TABLE_SCHEMA = N'dbo'
+      AND TABLE_NAME   = N'SILINEN_KAYITLAR'
+      AND COLUMN_NAME  = N'SilenKullanici'
+      AND CHARACTER_MAXIMUM_LENGTH < 100
+)
+BEGIN
+    ALTER TABLE dbo.SILINEN_KAYITLAR ALTER COLUMN SilenKullanici nvarchar(100) NULL;
+END;
+
 IF NOT EXISTS (
     SELECT 1
     FROM sys.indexes
@@ -17,304 +233,31 @@ BEGIN
 END;
 GO
 
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER TRIGGER dbo.trg_DersKayit_AfterDelete
-ON dbo.DERS_KAYIT
-AFTER DELETE
-AS
+IF OBJECT_ID(N'dbo.GUVENLIK_AUDIT_LOG', N'U') IS NULL
 BEGIN
-    SET NOCOUNT ON;
-
-    IF CAST(SESSION_CONTEXT(N'CascadeDeleteFromOgrenci') AS INT) = 1
-    BEGIN
-        RETURN;
-    END;
-
-    DECLARE @SilenKullanici NVARCHAR(60) = COALESCE(
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'SilenKullanici')),
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'CurrentUser')),
-        CONVERT(NVARCHAR(60), SUSER_SNAME()),
-        N'Sistem'
+    CREATE TABLE dbo.GUVENLIK_AUDIT_LOG (
+        AuditID         int IDENTITY(1,1) NOT NULL CONSTRAINT PK_GUVENLIK_AUDIT_LOG PRIMARY KEY,
+        OlayTipi        nvarchar(50)      NOT NULL,
+        KullaniciID     int               NULL,
+        KullaniciAdi    nvarchar(100)     NULL,
+        Rol             nvarchar(30)      NULL,
+        Endpoint        nvarchar(255)     NULL,
+        HttpMethod      nvarchar(10)      NULL,
+        StatusCode      int               NULL,
+        Detay           nvarchar(500)     NULL,
+        IpAdresi        nvarchar(50)      NULL,
+        OlusturmaTarihi datetime2         NOT NULL CONSTRAINT DF_GUVENLIK_AUDIT_LOG_Tarih DEFAULT (GETDATE())
     );
-
-    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT
-        N'DERS_KAYIT',
-        d.KayitID,
-        CONCAT(N'Ders kaydı silindi (Öğrenci ID: ', d.OgrenciID, N', Ders ID: ', d.DersID, N', Harf: ', ISNULL(d.HarfNotu, N'-'), N')'),
-        @SilenKullanici,
-        GETDATE()
-    FROM deleted d;
 END;
-GO
 
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER TRIGGER dbo.trg_DONEM_Delete
-ON dbo.DONEM
-INSTEAD OF DELETE
-AS
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_GUVENLIK_AUDIT_LOG_Olay_Tarih'
+      AND object_id = OBJECT_ID(N'dbo.GUVENLIK_AUDIT_LOG')
+)
 BEGIN
-    SET NOCOUNT ON;
-
-    IF EXISTS (SELECT 1 FROM deleted WHERE Aktif = 1)
-    BEGIN
-        RAISERROR(N'Aktif dönem (Aktif = 1) silinemez.', 16, 1);
-        RETURN;
-    END;
-
-    DELETE dm
-    FROM dbo.DONEM dm
-    INNER JOIN deleted d ON d.DonemID = dm.DonemID;
-END;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER TRIGGER dbo.trg_DERS_KAYIT_Update
-ON dbo.DERS_KAYIT
-AFTER UPDATE
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    IF TRIGGER_NESTLEVEL() > 1
-    BEGIN
-        RETURN;
-    END;
-
-    IF UPDATE(KayitTarihi)
-    BEGIN
-        IF EXISTS (
-            SELECT 1
-            FROM inserted i
-            INNER JOIN deleted d ON d.KayitID = i.KayitID
-            WHERE i.KayitTarihi <> d.KayitTarihi
-        )
-        BEGIN
-            RAISERROR(N'Ders kaydının KayitTarihi alanı değiştirilemez.', 16, 1);
-            ROLLBACK TRANSACTION;
-            RETURN;
-        END;
-    END;
-END;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER TRIGGER dbo.trg_Ders_AfterDelete
-ON dbo.DERS
-AFTER DELETE
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    DECLARE @SilenKullanici NVARCHAR(60) = COALESCE(
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'SilenKullanici')),
-        CONVERT(NVARCHAR(60), SESSION_CONTEXT(N'CurrentUser')),
-        CONVERT(NVARCHAR(60), SUSER_SNAME()),
-        N'Sistem'
-    );
-
-    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT
-        N'DERS',
-        d.DersID,
-        CONCAT(N'Ders silindi: ', d.DersKodu, N' - ', d.DersAdi),
-        @SilenKullanici,
-        GETDATE()
-    FROM deleted d;
-END;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER PROCEDURE dbo.sp_SilmeIslemi
-    @TabloAdi sysname,
-    @KayitID INT,
-    @SilenKullanici NVARCHAR(60)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    DECLARE @TabloTemiz sysname = UPPER(LTRIM(RTRIM(@TabloAdi)));
-    DECLARE @IdKolon sysname;
-    DECLARE @Sql NVARCHAR(MAX);
-    DECLARE @ErrMsg NVARCHAR(4000);
-    DECLARE @ErrSev INT;
-    DECLARE @ErrState INT;
-
-    IF @TabloTemiz NOT IN (N'OGRENCI', N'DERS', N'DERS_KAYIT', N'AKADEMISYEN', N'FAKULTE', N'BOLUM', N'DONEM', N'DERS_PROGRAMI')
-    BEGIN
-        RAISERROR(N'Geçersiz tablo adı belirtildi.', 16, 1);
-        RETURN;
-    END;
-
-    SET @IdKolon = CASE @TabloTemiz
-        WHEN N'OGRENCI'       THEN N'OgrenciID'
-        WHEN N'DERS'          THEN N'DersID'
-        WHEN N'DERS_KAYIT'    THEN N'KayitID'
-        WHEN N'AKADEMISYEN'   THEN N'AkademisyenID'
-        WHEN N'FAKULTE'       THEN N'FakulteID'
-        WHEN N'BOLUM'         THEN N'BolumID'
-        WHEN N'DONEM'         THEN N'DonemID'
-        ELSE N'ProgramID'
-    END;
-
-    BEGIN TRY
-        BEGIN TRANSACTION;
-
-        EXEC sys.sp_set_session_context @key = N'SilenKullanici', @value = @SilenKullanici;
-
-        SET @Sql = N'DELETE FROM dbo.' + QUOTENAME(@TabloTemiz) + N' WHERE ' + QUOTENAME(@IdKolon) + N' = @id;';
-        EXEC sys.sp_executesql @Sql, N'@id INT', @id = @KayitID;
-
-        EXEC sys.sp_set_session_context @key = N'SilenKullanici', @value = NULL;
-
-        COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        IF @@TRANCOUNT > 0
-        BEGIN
-            ROLLBACK TRANSACTION;
-        END;
-
-        EXEC sys.sp_set_session_context @key = N'SilenKullanici', @value = NULL;
-
-        SELECT
-            @ErrMsg = ERROR_MESSAGE(),
-            @ErrSev = ERROR_SEVERITY(),
-            @ErrState = ERROR_STATE();
-
-        IF @ErrState = 0 SET @ErrState = 1;
-        RAISERROR(@ErrMsg, @ErrSev, @ErrState);
-    END CATCH;
-END;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER PROCEDURE dbo.sp_DersBasari
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    ;WITH DersIstatistik AS (
-        SELECT
-            dk.DersID,
-            COUNT(dk.KayitID) AS KayitliOgrenciSayisi,
-            ROUND(AVG(CAST(dk.VizeNotu AS FLOAT)), 2) AS VizeOrtalamasi,
-            ROUND(AVG(CAST(dk.FinalNotu AS FLOAT)), 2) AS FinalOrtalamasi,
-            ROUND(AVG(CASE
-                WHEN dk.VizeNotu IS NOT NULL AND dk.FinalNotu IS NOT NULL
-                    THEN CAST(dk.VizeNotu * 0.40 + dk.FinalNotu * 0.60 AS FLOAT)
-                ELSE NULL
-            END), 2) AS GenelOrtalama,
-            SUM(CASE WHEN dk.HarfNotu IN ('AA','BA','BB','CB','CC','DC','DD') THEN 1 ELSE 0 END) AS GecenOgrenciSayisi,
-            SUM(CASE WHEN dk.HarfNotu = 'FF' THEN 1 ELSE 0 END) AS KalanOgrenciSayisi,
-            COUNT(CASE WHEN dk.HarfNotu IS NOT NULL THEN 1 END) AS NotlandirilmisSayisi
-        FROM dbo.DERS_KAYIT dk
-        GROUP BY dk.DersID
-    )
-    SELECT
-        d.DersID,
-        d.DersKodu,
-        d.DersAdi,
-        b.BolumAdi,
-        ISNULL(hoca.AkademisyenAdi, N'Atanmadı') AS AkademisyenAdi,
-        d.Kredi,
-        d.AKTS,
-        ISNULL(di.KayitliOgrenciSayisi, 0) AS KayitliOgrenciSayisi,
-        di.VizeOrtalamasi,
-        di.FinalOrtalamasi,
-        di.GenelOrtalama,
-        ISNULL(di.GecenOgrenciSayisi, 0) AS GecenOgrenciSayisi,
-        ISNULL(di.KalanOgrenciSayisi, 0) AS KalanOgrenciSayisi,
-        ROUND(
-            CASE
-                WHEN ISNULL(di.NotlandirilmisSayisi, 0) > 0
-                    THEN (CAST(di.GecenOgrenciSayisi AS FLOAT) / CAST(di.NotlandirilmisSayisi AS FLOAT)) * 100.0
-                ELSE 0.0
-            END, 2) AS BasariYuzdesi
-    FROM dbo.DERS d
-    INNER JOIN dbo.BOLUM b ON d.BolumID = b.BolumID
-    LEFT JOIN DersIstatistik di ON di.DersID = d.DersID
-    OUTER APPLY (
-        SELECT TOP 1
-            CONCAT(a.Unvan, N' ', a.Ad, N' ', a.Soyad) AS AkademisyenAdi
-        FROM dbo.DERS_PROGRAMI dp
-        INNER JOIN dbo.AKADEMISYEN a ON a.AkademisyenID = dp.AkademisyenID
-        LEFT JOIN dbo.DONEM dm ON dm.DonemID = dp.DonemID
-        WHERE dp.DersID = d.DersID
-        ORDER BY ISNULL(dm.Aktif, 0) DESC, ISNULL(dm.Yil, 0) DESC, ISNULL(dm.Yariyil, 0) DESC, dp.ProgramID DESC
-    ) hoca
-    ORDER BY d.DersKodu;
-END;
-GO
-
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-
-CREATE OR ALTER PROCEDURE dbo.sp_DersKayitRapor
-    @DonemID INT = NULL,
-    @BolumID INT = NULL
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    SELECT
-        dk.KayitID,
-        o.OgrenciID,
-        o.OgrenciNo,
-        CONCAT(o.Ad, N' ', o.Soyad) AS OgrenciAdSoyad,
-        b.BolumID,
-        b.BolumAdi,
-        f.FakulteAdi,
-        d.DersID,
-        d.DersKodu,
-        d.DersAdi,
-        d.Kredi,
-        d.AKTS,
-        ISNULL(don.DonemID, 0) AS DonemID,
-        CASE
-            WHEN don.DonemID IS NULL THEN N'Belirtilmemiş'
-            ELSE CONCAT(
-                ISNULL(don.AkademikYil, CONCAT(don.Yil, N'-', don.Yil + 1)),
-                N' ',
-                CASE don.Yariyil WHEN 1 THEN N'Güz' WHEN 2 THEN N'Bahar' WHEN 3 THEN N'Yaz' ELSE CAST(don.Yariyil AS NVARCHAR(10)) END
-            )
-        END AS DonemAdi,
-        dk.KayitTarihi,
-        dk.VizeNotu,
-        dk.FinalNotu,
-        dk.HarfNotu,
-        CASE
-            WHEN dk.VizeNotu IS NOT NULL AND dk.FinalNotu IS NOT NULL
-                THEN ROUND(dk.VizeNotu * 0.40 + dk.FinalNotu * 0.60, 2)
-            ELSE NULL
-        END AS BasariNotu
-    FROM dbo.DERS_KAYIT dk
-    INNER JOIN dbo.OGRENCI o ON dk.OgrenciID = o.OgrenciID
-    INNER JOIN dbo.DERS d ON dk.DersID = d.DersID
-    INNER JOIN dbo.BOLUM b ON d.BolumID = b.BolumID
-    INNER JOIN dbo.FAKULTE f ON b.FakulteID = f.FakulteID
-    LEFT JOIN dbo.DONEM don ON don.DonemID = dk.DonemID
-    WHERE (@DonemID IS NULL OR @DonemID = 0 OR don.DonemID = @DonemID)
-      AND (@BolumID IS NULL OR @BolumID = 0 OR b.BolumID = @BolumID)
-    ORDER BY b.BolumAdi, ISNULL(don.Yil, 9999), ISNULL(don.Yariyil, 9), d.DersKodu, o.Ad, o.Soyad;
+    CREATE INDEX IX_GUVENLIK_AUDIT_LOG_Olay_Tarih
+        ON dbo.GUVENLIK_AUDIT_LOG (OlayTipi, OlusturmaTarihi DESC);
 END;
 GO

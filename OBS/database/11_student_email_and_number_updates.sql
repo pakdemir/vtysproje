@@ -1,7 +1,16 @@
+USE OBSDB;
+GO
+
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
 SET NOCOUNT ON;
+
+IF (SELECT COUNT(*) FROM dbo.OGRENCI WHERE OgrenciID IN (68, 69, 70)) < 3
+BEGIN
+    PRINT N'Eski veri setine ait hedef öğrenci ID''leri (68, 69, 70) bulunamadı; 11_student_email_and_number_updates.sql atlandı.';
+    RETURN;
+END;
 
 BEGIN TRANSACTION;
 

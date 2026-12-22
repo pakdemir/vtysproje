@@ -1,68 +1,98 @@
 USE OBSDB;
 GO
+
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
+GO
 
 BEGIN TRANSACTION;
-
-IF EXISTS (SELECT 1 FROM dbo.DERS WHERE DersKodu = 'BM301')
-    THROW 52001, N'BM301 ders kodu zaten kullanımda.', 1;
-
-IF EXISTS (SELECT 1 FROM dbo.AKADEMISYEN WHERE Email = N'busratakgil@duzce.edu.tr')
-    THROW 52002, N'busratakgil@duzce.edu.tr e-posta adresi zaten kullanımda.', 1;
-
-DECLARE @OldBm309Id int = (SELECT DersID FROM dbo.DERS WHERE DersKodu = 'BM309');
-IF @OldBm309Id IS NULL
-    THROW 52003, N'BM309 dersi bulunamadı.', 1;
-
-IF EXISTS (
-    SELECT 1 FROM dbo.DERS_KAYIT
-    WHERE DersID = @OldBm309Id
-      AND (VizeNotu IS NOT NULL OR FinalNotu IS NOT NULL OR HarfNotu IS NOT NULL)
-)
-    THROW 52004, N'BM309 için not girilmiş kayıt var; işlem durduruldu.', 1;
-
-IF EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi IN (N'Zemin 1', N'Birinci Kat 1', N'İkinci Kat 1'))
-   OR EXISTS (SELECT 1 FROM dbo.DERS_PROGRAMI WHERE Derslik IN (N'Zemin 1', N'Birinci Kat 1', N'İkinci Kat 1'))
-    THROW 52005, N'Yeni derslik adlarından biri zaten kullanımda (çakışma riski).', 1;
 
 UPDATE dbo.OGRENCI
 SET Sube = NULL
 WHERE Sube IS NOT NULL;
 DECLARE @CleanedSubeCount int = @@ROWCOUNT;
 
-INSERT INTO dbo.AKADEMISYEN (BolumID, Unvan, Ad, Soyad, Email)
-VALUES (3, N'Dr.', N'Büşra', N'Takgil', N'busratakgil@duzce.edu.tr');
-DECLARE @NewAkademisyenId int = CAST(SCOPE_IDENTITY() AS int);
+DECLARE @BmBolumID int = (
+    SELECT TOP 1 BolumID
+    FROM dbo.BOLUM
+    WHERE BolumAdi = N'Bilgisayar Mühendisliği'
+    ORDER BY BolumID
+);
 
-INSERT INTO dbo.DERS (BolumID, DersKodu, DersAdi, AKTS, Kredi)
-VALUES (3, 'BM301', N'Bilgisayar Ağları', 5, 5);
-DECLARE @NewDersId int = CAST(SCOPE_IDENTITY() AS int);
+DECLARE @AkademisyenId int = (
+    SELECT TOP 1 AkademisyenID
+    FROM dbo.AKADEMISYEN
+    WHERE Email = N'busratakgil@duzce.edu.tr'
+);
 
-UPDATE dbo.DERS_PROGRAMI
-SET DersID = @NewDersId,
-    AkademisyenID = @NewAkademisyenId
-WHERE DersID = @OldBm309Id;
-DECLARE @UpdatedPrograms int = @@ROWCOUNT;
+IF @AkademisyenId IS NULL AND @BmBolumID IS NOT NULL
+BEGIN
+    INSERT INTO dbo.AKADEMISYEN (BolumID, Unvan, Ad, Soyad, Email)
+    VALUES (@BmBolumID, N'Dr.', N'Büşra', N'Takgil', N'busratakgil@duzce.edu.tr');
+    SET @AkademisyenId = CAST(SCOPE_IDENTITY() AS int);
+END;
 
-UPDATE dbo.DERS_KAYIT
-SET DersID = @NewDersId
-WHERE DersID = @OldBm309Id;
-DECLARE @UpdatedEnrollments int = @@ROWCOUNT;
+DECLARE @OldBm309Id int = (SELECT TOP 1 DersID FROM dbo.DERS WHERE DersKodu = 'BM309');
+DECLARE @NewDersId  int = (SELECT TOP 1 DersID FROM dbo.DERS WHERE DersKodu = 'BM301');
+DECLARE @UpdatedPrograms int = 0;
+DECLARE @UpdatedEnrollments int = 0;
 
-DELETE FROM dbo.DERS
-WHERE DersID = @OldBm309Id;
+IF @NewDersId IS NULL AND @BmBolumID IS NOT NULL
+BEGIN
+    DECLARE @Bm309HasGrades bit = CASE
+        WHEN @OldBm309Id IS NOT NULL AND EXISTS (
+            SELECT 1
+            FROM dbo.DERS_KAYIT
+            WHERE DersID = @OldBm309Id
+              AND (VizeNotu IS NOT NULL OR FinalNotu IS NOT NULL OR HarfNotu IS NOT NULL)
+        ) THEN 1 ELSE 0
+    END;
 
-UPDATE dbo.DERSLIK
-SET DerslikAdi = CASE DerslikAdi
-    WHEN N'AMFİ-1' THEN N'Zemin 1'
-    WHEN N'D-101'  THEN N'Birinci Kat 1'
-    WHEN N'D-201'  THEN N'İkinci Kat 1'
-    ELSE DerslikAdi
-END
-WHERE DerslikAdi IN (N'AMFİ-1', N'D-101', N'D-201');
-DECLARE @UpdatedDerslik int = @@ROWCOUNT;
+    INSERT INTO dbo.DERS (BolumID, DersKodu, DersAdi, AKTS, Kredi)
+    VALUES (@BmBolumID, 'BM301', N'Bilgisayar Ağları', 5, 5);
+    SET @NewDersId = CAST(SCOPE_IDENTITY() AS int);
+
+    IF @OldBm309Id IS NOT NULL AND @Bm309HasGrades = 0
+    BEGIN
+        UPDATE dbo.DERS_PROGRAMI
+        SET DersID        = @NewDersId,
+            AkademisyenID = COALESCE(@AkademisyenId, AkademisyenID)
+        WHERE DersID = @OldBm309Id;
+        SET @UpdatedPrograms = @@ROWCOUNT;
+
+        UPDATE dbo.DERS_KAYIT
+        SET DersID = @NewDersId
+        WHERE DersID = @OldBm309Id;
+        SET @UpdatedEnrollments = @@ROWCOUNT;
+
+        DELETE FROM dbo.DERS
+        WHERE DersID = @OldBm309Id;
+    END;
+END;
+
+DECLARE @UpdatedDerslik int = 0;
+
+IF EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'AMFİ-1')
+   AND NOT EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'Zemin 1')
+BEGIN
+    UPDATE dbo.DERSLIK SET DerslikAdi = N'Zemin 1' WHERE DerslikAdi = N'AMFİ-1';
+    SET @UpdatedDerslik += @@ROWCOUNT;
+END;
+
+IF EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'D-101')
+   AND NOT EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'Birinci Kat 1')
+BEGIN
+    UPDATE dbo.DERSLIK SET DerslikAdi = N'Birinci Kat 1' WHERE DerslikAdi = N'D-101';
+    SET @UpdatedDerslik += @@ROWCOUNT;
+END;
+
+IF EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'D-201')
+   AND NOT EXISTS (SELECT 1 FROM dbo.DERSLIK WHERE DerslikAdi = N'İkinci Kat 1')
+BEGIN
+    UPDATE dbo.DERSLIK SET DerslikAdi = N'İkinci Kat 1' WHERE DerslikAdi = N'D-201';
+    SET @UpdatedDerslik += @@ROWCOUNT;
+END;
 
 UPDATE dbo.DERS_PROGRAMI
 SET Derslik = CASE Derslik
@@ -77,11 +107,11 @@ DECLARE @UpdatedProgramRooms int = @@ROWCOUNT;
 COMMIT TRANSACTION;
 
 SELECT
-  @CleanedSubeCount AS SubeTemizlenenOgrenci,
-  @NewAkademisyenId AS YeniAkademisyenID,
-  @NewDersId AS YeniDersID,
-  @UpdatedPrograms AS GuncellenenProgramSayisi,
-  @UpdatedEnrollments AS GuncellenenDersKayitSayisi,
-  @UpdatedDerslik AS GuncellenenDerslikTablosu,
-  @UpdatedProgramRooms AS GuncellenenProgramDerslikSatiri;
+    @CleanedSubeCount    AS SubeTemizlenenOgrenci,
+    @AkademisyenId       AS AkademisyenID,
+    @NewDersId           AS BM301DersID,
+    @UpdatedPrograms     AS GuncellenenProgramSayisi,
+    @UpdatedEnrollments  AS GuncellenenDersKayitSayisi,
+    @UpdatedDerslik      AS GuncellenenDerslikTablosu,
+    @UpdatedProgramRooms AS GuncellenenProgramDerslikSatiri;
 GO

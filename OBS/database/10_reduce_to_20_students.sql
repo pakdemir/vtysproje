@@ -1,58 +1,17 @@
 USE OBSDB;
 GO
-SET ANSI_NULLS ON;
-SET QUOTED_IDENTIFIER ON;
-GO
-CREATE OR ALTER TRIGGER dbo.trg_Ogrenci_InsteadOfDelete
-ON dbo.OGRENCI
-INSTEAD OF DELETE
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    DECLARE @SilenKullanici NVARCHAR(100) = COALESCE(
-        CAST(SESSION_CONTEXT(N'CurrentUser') AS NVARCHAR(100)),
-        CAST(SESSION_CONTEXT(N'SilenKullanici') AS NVARCHAR(100)),
-        SUSER_SNAME(),
-        N'Sistem'
-    );
-
-    EXEC sp_set_session_context N'CascadeDeleteFromOgrenci', 1;
-
-    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT
-        'DERS_KAYIT',
-        dk.KayitID,
-        CONCAT(N'Öğrenci silinmesiyle silindi. Öğrenci: ', d.Ad, N' ', d.Soyad, N' (', d.OgrenciNo, N'), Ders ID: ', dk.DersID),
-        @SilenKullanici,
-        GETDATE()
-    FROM deleted d
-    INNER JOIN dbo.DERS_KAYIT dk ON d.OgrenciID = dk.OgrenciID;
-
-    DELETE dk
-    FROM dbo.DERS_KAYIT dk
-    INNER JOIN deleted d ON dk.OgrenciID = d.OgrenciID;
-
-    INSERT INTO dbo.SILINEN_KAYITLAR (TabloAdi, KayitID, Aciklama, SilenKullanici, SilinmeTarihi)
-    SELECT
-        'OGRENCI',
-        d.OgrenciID,
-        CONCAT(N'Öğrenci silindi: ', d.Ad, N' ', d.Soyad, N' (No: ', d.OgrenciNo, N')'),
-        @SilenKullanici,
-        GETDATE()
-    FROM deleted d;
-
-    DELETE o
-    FROM dbo.OGRENCI o
-    INNER JOIN deleted d ON o.OgrenciID = d.OgrenciID;
-
-    EXEC sp_set_session_context N'CascadeDeleteFromOgrenci', NULL;
-END;
-GO
 
 SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 SET XACT_ABORT ON;
+GO
+
+IF (SELECT COUNT(*) FROM dbo.OGRENCI) <= 20
+   OR (SELECT COUNT(*) FROM dbo.OGRENCI WHERE OgrenciID IN (66, 68, 69, 70)) < 4
+BEGIN
+    PRINT N'Mevcut veritabanı eski 51 öğrencilik veri seti değil (veya zaten 20 öğrenciye indirgenmiş); 10_reduce_to_20_students.sql atlandı.';
+    RETURN;
+END;
 
 BEGIN TRANSACTION;
 
@@ -100,9 +59,9 @@ END;
 COMMIT TRANSACTION;
 
 SELECT
-  @DelDersKayit AS SilinenDersKayit,
-  @DelYetki AS SilinenKullaniciYetki,
-  @DelKullanici AS SilinenKullanici,
-  @DelOgrenci AS SilinenOgrenci,
-  @RemainingOgrenci AS KalanOgrenci;
+    @DelDersKayit     AS SilinenDersKayit,
+    @DelYetki         AS SilinenKullaniciYetki,
+    @DelKullanici     AS SilinenKullanici,
+    @DelOgrenci       AS SilinenOgrenci,
+    @RemainingOgrenci AS KalanOgrenci;
 GO

@@ -1,5 +1,3 @@
-﻿
-
 USE OBSDB;
 GO
 
@@ -19,7 +17,8 @@ BEGIN TRANSACTION;
 MERGE dbo.FAKULTE AS t
 USING (VALUES (N'Mühendislik Fakültesi'), (N'İktisadi ve İdari Bilimler Fakültesi')) s(FakulteAdi)
 ON t.FakulteAdi = s.FakulteAdi
-WHEN NOT MATCHED THEN INSERT (FakulteAdi) VALUES (s.FakulteAdi);
+WHEN NOT MATCHED THEN
+    INSERT (FakulteAdi) VALUES (s.FakulteAdi);
 
 MERGE dbo.BOLUM AS t
 USING (VALUES
@@ -35,13 +34,22 @@ WHEN NOT MATCHED THEN
 
 MERGE dbo.DONEM AS t
 USING (VALUES
-    (2025, 1, CONVERT(date, '2025-09-15'), CONVERT(date, '2026-01-15')),
-    (2025, 2, CONVERT(date, '2026-02-16'), CONVERT(date, '2026-06-19'))
-) s(Yil, Yariyil, BaslangicTarihi, BitisTarihi)
+    (N'2025-2026', 2025, 1, CONVERT(date, '2025-09-15'), CONVERT(date, '2026-01-15'), CAST(0 AS bit)),
+    (N'2025-2026', 2025, 2, CONVERT(date, '2026-02-16'), CONVERT(date, '2026-06-19'), CAST(1 AS bit))
+) s(AkademikYil, Yil, Yariyil, BaslangicTarihi, BitisTarihi, Aktif)
 ON t.Yil = s.Yil AND t.Yariyil = s.Yariyil
 WHEN NOT MATCHED THEN
-    INSERT (Yil, Yariyil, BaslangicTarihi, BitisTarihi)
-    VALUES (s.Yil, s.Yariyil, s.BaslangicTarihi, s.BitisTarihi);
+    INSERT (AkademikYil, Yil, Yariyil, BaslangicTarihi, BitisTarihi, Aktif)
+    VALUES (s.AkademikYil, s.Yil, s.Yariyil, s.BaslangicTarihi, s.BitisTarihi, s.Aktif);
+
+IF NOT EXISTS (SELECT 1 FROM dbo.DERSLIK)
+BEGIN
+    INSERT INTO dbo.DERSLIK (DerslikAdi, Kapasite, Konum)
+    VALUES
+        (N'AMFİ-1', 120, N'Zemin Kat'),
+        (N'D-101',   60, N'1. Kat'),
+        (N'D-201',   60, N'2. Kat');
+END;
 
 COMMIT TRANSACTION;
 GO

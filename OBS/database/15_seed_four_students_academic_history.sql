@@ -122,6 +122,12 @@ SELECT @BmBolumID, s.DersKodu, s.DersAdi, s.AKTS, s.Kredi
 FROM @Dersler s
 WHERE NOT EXISTS (SELECT 1 FROM dbo.DERS d WHERE d.DersKodu = s.DersKodu);
 
+IF NOT EXISTS (SELECT 1 FROM dbo.AKADEMISYEN WHERE BolumID = @BmBolumID)
+BEGIN
+    INSERT INTO dbo.AKADEMISYEN (BolumID, Unvan, Ad, Soyad, Email)
+    VALUES (@BmBolumID, N'Dr.', N'Büşra', N'Takgil', N'busratakgil@duzce.edu.tr');
+END;
+
 DECLARE @Hoca1 INT = (SELECT TOP 1 AkademisyenID FROM dbo.AKADEMISYEN WHERE BolumID = @BmBolumID ORDER BY AkademisyenID);
 DECLARE @Hoca2 INT = (SELECT TOP 1 AkademisyenID FROM dbo.AKADEMISYEN WHERE BolumID = @BmBolumID AND AkademisyenID > @Hoca1 ORDER BY AkademisyenID);
 DECLARE @Hoca3 INT = (SELECT TOP 1 AkademisyenID FROM dbo.AKADEMISYEN WHERE BolumID = @BmBolumID AND AkademisyenID > ISNULL(@Hoca2, @Hoca1) ORDER BY AkademisyenID);
@@ -195,39 +201,36 @@ WHERE NOT EXISTS (
 );
 
 UPDATE dk
-SET dk.DonemID = @D24Guz,
-    dk.KayitTarihi = '2024-09-20 10:00:00'
+SET dk.DonemID = @D24Guz
 FROM dbo.DERS_KAYIT dk
 INNER JOIN dbo.DERS d ON d.DersID = dk.DersID
 WHERE dk.OgrenciID IN (@IdHalime, @IdYaren, @IdSumeyye, @IdAyca)
   AND d.DersKodu IN ('BM101', 'BM103')
-  AND dk.DonemID <> @D24Guz
+  AND ISNULL(dk.DonemID, -1) <> @D24Guz
   AND NOT EXISTS (
       SELECT 1 FROM dbo.DERS_KAYIT x
       WHERE x.OgrenciID = dk.OgrenciID AND x.DersID = dk.DersID AND x.DonemID = @D24Guz
   );
 
 UPDATE dk
-SET dk.DonemID = @D25Guz,
-    dk.KayitTarihi = '2025-09-18 10:00:00'
+SET dk.DonemID = @D25Guz
 FROM dbo.DERS_KAYIT dk
 INNER JOIN dbo.DERS d ON d.DersID = dk.DersID
 WHERE dk.OgrenciID IN (@IdHalime, @IdYaren, @IdSumeyye, @IdAyca)
   AND d.DersKodu = 'BM201'
-  AND dk.DonemID <> @D25Guz
+  AND ISNULL(dk.DonemID, -1) <> @D25Guz
   AND NOT EXISTS (
       SELECT 1 FROM dbo.DERS_KAYIT x
       WHERE x.OgrenciID = dk.OgrenciID AND x.DersID = dk.DersID AND x.DonemID = @D25Guz
   );
 
 UPDATE dk
-SET dk.DonemID = @D26Guz,
-    dk.KayitTarihi = '2026-09-16 10:00:00'
+SET dk.DonemID = @D26Guz
 FROM dbo.DERS_KAYIT dk
 INNER JOIN dbo.DERS d ON d.DersID = dk.DersID
 WHERE dk.OgrenciID IN (@IdHalime, @IdYaren, @IdSumeyye, @IdAyca)
   AND d.DersKodu IN ('BM202', 'BM301')
-  AND dk.DonemID <> @D26Guz
+  AND ISNULL(dk.DonemID, -1) <> @D26Guz
   AND NOT EXISTS (
       SELECT 1 FROM dbo.DERS_KAYIT x
       WHERE x.OgrenciID = dk.OgrenciID AND x.DersID = dk.DersID AND x.DonemID = @D26Guz
@@ -359,9 +362,8 @@ INSERT INTO @Kayitlar VALUES
     (@IdAyca,    'BM309',  @D26Guz,   '2026-09-16', NULL, NULL);
 
 UPDATE dk
-SET dk.KayitTarihi = k.KayitTarihi,
-    dk.VizeNotu    = k.VizeNotu,
-    dk.FinalNotu   = k.FinalNotu
+SET dk.VizeNotu  = k.VizeNotu,
+    dk.FinalNotu = k.FinalNotu
 FROM dbo.DERS_KAYIT dk
 INNER JOIN dbo.DERS d ON d.DersID = dk.DersID
 INNER JOIN @Kayitlar k
