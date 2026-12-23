@@ -288,7 +288,7 @@ public sealed class GanoCalculationService
             .ToList();
 
         var termGroups = new List<TermTranscriptGroup>();
-        var runningLatestByCourse = new Dictionary<int, TranscriptCourseItem>();
+        var runningLatestByCourse = new Dictionary<int, (TranscriptCourseItem Item, short SortYear, byte SortSem, DateTime KayitTarihi, int KayitID)>();
 
         var groupedByTerm = orderedResolved
             .GroupBy(x => new { x.Record.DonemID, x.Record.AkademikYil, x.Record.Yil, x.Record.Yariyil, x.TermName, x.Record.DonemAktif })
@@ -297,6 +297,20 @@ public sealed class GanoCalculationService
             .ThenBy(g => g.Key.DonemID ?? int.MaxValue);
 
         var itemByKayitId = courseItems.ToDictionary(c => c.KayitID);
+        var resolvedByKayitId = orderedResolved.ToDictionary(x => x.Record.KayitID);
+
+        static int CompareRecency(
+            (short SortYear, byte SortSem, DateTime KayitTarihi, int KayitID) a,
+            (short SortYear, byte SortSem, DateTime KayitTarihi, int KayitID) b)
+        {
+            var cmp = a.SortYear.CompareTo(b.SortYear);
+            if (cmp != 0) return cmp;
+            cmp = a.SortSem.CompareTo(b.SortSem);
+            if (cmp != 0) return cmp;
+            cmp = a.KayitTarihi.CompareTo(b.KayitTarihi);
+            if (cmp != 0) return cmp;
+            return a.KayitID.CompareTo(b.KayitID);
+        }
 
         foreach (var tg in groupedByTerm)
         {
@@ -315,13 +329,21 @@ public sealed class GanoCalculationService
             }
 
             foreach (var c in termGraded)
-                runningLatestByCourse[c.DersID] = c;
+            {
+                var meta = resolvedByKayitId[c.KayitID];
+                var candidateKey = (meta.TermSortYear, meta.TermSortSem, meta.Record.KayitTarihi, meta.Record.KayitID);
+                if (!runningLatestByCourse.TryGetValue(c.DersID, out var existingEntry) ||
+                    CompareRecency(candidateKey, (existingEntry.SortYear, existingEntry.SortSem, existingEntry.KayitTarihi, existingEntry.KayitID)) >= 0)
+                {
+                    runningLatestByCourse[c.DersID] = (c, meta.TermSortYear, meta.TermSortSem, meta.Record.KayitTarihi, meta.Record.KayitID);
+                }
+            }
 
             decimal? cumulativeGano = null;
-            var cumCredits = runningLatestByCourse.Values.Sum(c => c.Kredi);
+            var cumCredits = runningLatestByCourse.Values.Sum(entry => entry.Item.Kredi);
             if (cumCredits > 0)
             {
-                var cumWeighted = runningLatestByCourse.Values.Sum(c => (c.Katsayi ?? 0m) * c.Kredi);
+                var cumWeighted = runningLatestByCourse.Values.Sum(entry => (entry.Item.Katsayi ?? 0m) * entry.Item.Kredi);
                 cumulativeGano = Math.Round(cumWeighted / cumCredits, 2, MidpointRounding.AwayFromZero);
             }
 

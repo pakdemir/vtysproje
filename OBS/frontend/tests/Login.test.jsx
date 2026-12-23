@@ -2,7 +2,7 @@ import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { clearAuthSession, getAuthState } from '../api.jsx';
+import { clearAuthSession, getAuthState, hydrateAuthSession, setAuthSession } from '../api.jsx';
 import { Login, LOGIN_HELPER_MESSAGE } from '../Login.jsx';
 
 describe('Login ekranı', () => {
@@ -120,5 +120,60 @@ describe('Login ekranı', () => {
     });
     expect(getAuthState().mustChangePassword).toBe(true);
     expect(localStorage.getItem('token')).toBeNull();
+  });
+
+  it('hızlı test giriş butonlarını yalnızca geliştirme ortamında gösterir', () => {
+    const mockApi = { post: vi.fn() };
+    const { unmount } = render(
+      <MemoryRouter>
+        <Login apiClient={mockApi} onNavigate={vi.fn()} />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('button', { name: /Yönetici Girişi/i })).toBeTruthy();
+    unmount();
+
+    vi.stubEnv('DEV', false);
+    try {
+      render(
+        <MemoryRouter>
+          <Login apiClient={mockApi} onNavigate={vi.fn()} />
+        </MemoryRouter>
+      );
+      expect(screen.queryByRole('button', { name: /Yönetici Girişi/i })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Personel Girişi/i })).toBeNull();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it('yeni sekmede aktif sekme oturumu yokken eski çerezle otomatik giriş yapmaz', async () => {
+    sessionStorage.clear();
+    const mockApi = {
+      get: vi.fn().mockResolvedValue({
+        data: { kullanici: 'admin', rol: 'Admin', mustChangePassword: false, yetkiler: [] }
+      })
+    };
+
+    const hydrated = await hydrateAuthSession(mockApi);
+
+    expect(hydrated).toBe(false);
+    expect(mockApi.get).not.toHaveBeenCalled();
+    expect(getAuthState().authenticated).toBe(false);
+  });
+
+  it('aynı sekmede giriş yapıldıktan sonra sayfa yenilendiğinde oturumu /auth/me ile korur', async () => {
+    setAuthSession({ token: 'jwt-token', kullanici: 'admin', rol: 'Admin', mustChangePassword: false, yetkiler: [] });
+    const mockApi = {
+      get: vi.fn().mockResolvedValue({
+        data: { kullanici: 'admin', rol: 'Admin', mustChangePassword: false, yetkiler: [] }
+      })
+    };
+
+    const hydrated = await hydrateAuthSession(mockApi);
+
+    expect(hydrated).toBe(true);
+    expect(mockApi.get).toHaveBeenCalledWith('/auth/me');
+    expect(getAuthState().authenticated).toBe(true);
+    expect(getAuthState().rol).toBe('Admin');
   });
 });

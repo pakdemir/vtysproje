@@ -135,13 +135,15 @@ export function Login({ apiClient = api, onNavigate } = {}) {
           <span>{error}</span>
         </div>}
       </form>
-      <div className="login-quick">
-        <p className="login-quick-title">Hızlı Test Giriş Seçenekleri:</p>
-        <div className="login-quick-grid">
-          <button type="button" className="login-quick-btn" onClick={() => fillCredentials('admin', 'Admin123!')}>Yönetici Girişi</button>
-          <button type="button" className="login-quick-btn" onClick={() => fillCredentials('kullanici', 'Admin123!')}>Personel Girişi</button>
+      {import.meta.env.DEV && (
+        <div className="login-quick">
+          <p className="login-quick-title">Hızlı Test Giriş Seçenekleri:</p>
+          <div className="login-quick-grid">
+            <button type="button" className="login-quick-btn" onClick={() => fillCredentials('admin', 'Admin123!')}>Yönetici Girişi</button>
+            <button type="button" className="login-quick-btn" onClick={() => fillCredentials('kullanici', 'Admin123!')}>Personel Girişi</button>
+          </div>
         </div>
-      </div>
+      )}
       <footer className="login-footer">T.C. Düzce Üniversitesi Bilgi İşlem Daire Başkanlığı © 2025-2026</footer>
     </section>
   </main>;

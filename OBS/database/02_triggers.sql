@@ -173,7 +173,9 @@ BEGIN
     INNER JOIN deleted d ON dk.OgrenciID = d.OgrenciID;
 
     UPDATE k
-    SET k.OgrenciID = NULL
+    SET k.OgrenciID    = NULL,
+        k.Aktif        = 0,
+        k.TokenVersion = ISNULL(k.TokenVersion, 0) + 1
     FROM dbo.KULLANICI k
     INNER JOIN deleted d ON k.OgrenciID = d.OgrenciID;
 

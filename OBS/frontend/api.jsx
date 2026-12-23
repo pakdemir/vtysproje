@@ -11,6 +11,23 @@ const emptyAuthState = () => ({
 });
 
 let authState = emptyAuthState();
+const TAB_SESSION_KEY = 'obs_tab_session';
+
+function hasActiveTabSession() {
+  try {
+    return typeof sessionStorage !== 'undefined' && sessionStorage.getItem(TAB_SESSION_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setActiveTabSession(active) {
+  try {
+    if (typeof sessionStorage === 'undefined') return;
+    if (active) sessionStorage.setItem(TAB_SESSION_KEY, '1');
+    else sessionStorage.removeItem(TAB_SESSION_KEY);
+  } catch {}
+}
 
 function purgeLegacyLocalStorage() {
   try {
@@ -26,19 +43,22 @@ function purgeLegacyLocalStorage() {
 
 export function setAuthSession(data = {}) {
   purgeLegacyLocalStorage();
+  const authenticated = Boolean(data.rol || data.kullanici || data.token);
   authState = {
-    authenticated: Boolean(data.rol || data.kullanici || data.token),
+    authenticated,
     token: data.token || authState.token || null,
     kullanici: data.kullanici || '',
     rol: data.rol || '',
     mustChangePassword: Boolean(data.mustChangePassword),
     yetkiler: Array.isArray(data.yetkiler) ? data.yetkiler : []
   };
+  setActiveTabSession(authenticated);
   return authState;
 }
 
 export function clearAuthSession() {
   purgeLegacyLocalStorage();
+  setActiveTabSession(false);
   authState = emptyAuthState();
 }
 
@@ -63,6 +83,10 @@ api.interceptors.request.use(c => {
 
 export async function hydrateAuthSession(apiClient = api) {
   purgeLegacyLocalStorage();
+  if (!hasActiveTabSession()) {
+    clearAuthSession();
+    return false;
+  }
   try {
     const r = await apiClient.get('/auth/me');
     if (r.data?.rol) {

@@ -193,4 +193,26 @@ public sealed class GanoCalculationServiceTests
         Assert.Contains(result.Dersler, d => d.KayitID == 2 && d.TekrarDurumu == "Tekrarlandı");
         Assert.Contains(result.Dersler, d => d.KayitID == 3 && d.TekrarDurumu == "Tekrar (Geçerli)" && d.BasariNotu == 82.40m);
     }
+
+    [Fact]
+    public void NullDonemEnrollment_AndRetakeInNamedTerm_DoesNotRegressCumulativeGano()
+    {
+        var student = MakeStudent(70, "231002070", sinif: 3);
+        var enrollments = new[]
+        {
+            new CourseEnrollmentRecord(10, 2, "BM103", "Programlama", 4, 6, new DateTime(2024, 9, 20), 35m, 40m, "FF", DonemID: null, AkademikYil: null, Yil: null, Yariyil: null, DonemAktif: false),
+            new CourseEnrollmentRecord(20, 2, "BM103", "Programlama", 4, 6, new DateTime(2025, 9, 18), 80m, 84m, "BB", DonemID: 1, AkademikYil: "2025-2026", Yil: 2025, Yariyil: 1, DonemAktif: false),
+        };
+
+        var result = GanoCalculationService.Calculate(student, enrollments);
+
+        Assert.Equal(3.00m, result.Gano.GANO);
+        Assert.Equal(2, result.Donemler.Count);
+        Assert.Equal("2025-2026 Güz", result.Donemler[0].DonemAdi);
+        Assert.Equal(3.00m, result.Donemler[0].KumulatifGano);
+        Assert.Equal("Dönem Belirtilmemiş", result.Donemler[1].DonemAdi);
+        Assert.Equal(3.00m, result.Donemler[1].KumulatifGano);
+        Assert.Contains(result.Dersler, d => d.KayitID == 10 && !d.GanoHesabinaDahil && d.TekrarDurumu == "Tekrarlandı");
+        Assert.Contains(result.Dersler, d => d.KayitID == 20 && d.GanoHesabinaDahil && d.TekrarDurumu == "Tekrar (Geçerli)");
+    }
 }

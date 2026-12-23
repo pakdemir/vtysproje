@@ -10,3 +10,4 @@ frontend/dist/
 frontend/.npm-cache/
 .dotnet-home/
 logs/
+backend/**/backend-hata.txt

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { api, can, colLabels, getSession, Icon, logoutSession, renderCell } from './api.jsx';
+import { api, can, colLabels, formatDate, getSession, Icon, logoutSession, renderCell } from './api.jsx';
 import { formatGanoDisplay } from './ganoUtils.js';
 import { StudentPasswordModal } from './StudentPasswordModal.jsx';
 
@@ -22,11 +22,22 @@ const fields = {
   ders: ['BolumID', 'DersKodu', 'DersAdi', 'AKTS', 'Kredi'],
   donem: ['AkademikYil', 'Yil', 'Yariyil', 'BaslangicTarihi', 'BitisTarihi', 'Aktif'],
   dersprogrami: ['DersID', 'Derslik', 'AkademisyenID', 'DonemID', 'Gun', 'Saat', 'BitisSaati'],
-  derskayit: ['OgrenciID', 'DersID', 'VizeNotu', 'FinalNotu']
+  derskayit: ['OgrenciID', 'DersID', 'DonemID', 'VizeNotu', 'FinalNotu']
 };
 const tableNames = { ogrenci: 'OGRENCI', akademisyen: 'AKADEMISYEN', fakulte: 'FAKULTE', bolum: 'BOLUM', ders: 'DERS', donem: 'DONEM', dersprogrami: 'DERS_PROGRAMI', derskayit: 'DERS_KAYIT' };
 const termFilterableSlugs = new Set(['ders', 'dersprogrami', 'derskayit']);
 const hiddenInternalIds = new Set(['OgrenciID', 'BolumID', 'FakulteID']);
+
+export function extractApiError(err, fallback = 'İşlem başarısız oldu.') {
+  const data = err?.response?.data;
+  if (typeof data === 'string' && data.trim()) return data;
+  if (data && typeof data === 'object') {
+    const msg = data.hata ?? data.message ?? data.title;
+    if (typeof msg === 'string' && msg.trim()) return msg;
+  }
+  if (!err?.response && typeof err?.message === 'string' && err.message.trim()) return err.message;
+  return fallback;
+}
 
 function formatDonemLabel(d) {
   if (!d) return 'Aktif Dönem';
@@ -289,7 +300,11 @@ function Report({ meta, bolumler = [], donemler = [] }) {
   const keys = (data[0] ? Object.keys(data[0]) : []).filter(k => !hiddenInternalIds.has(k));
   let summaryCards = [];
   if (type === 'akademisyen-programi') {
-    const akadSet = new Set(data.map(r => `${r.Unvan || ''} ${r.Ad || ''} ${r.Soyad || ''}`.trim()).filter(Boolean));
+    const akadSet = new Set(
+      data
+        .map(r => r.AkademisyenID ?? r.AkademisyenAdSoyad ?? `${r.Unvan || ''} ${r.Ad || ''} ${r.Soyad || ''}`.trim())
+        .filter(v => v !== null && v !== undefined && v !== '')
+    );
     const roomSet = new Set(data.map(r => r.Derslik).filter(Boolean));
     const daySet = new Set(data.map(r => r.Gun).filter(Boolean));
     summaryCards = [
@@ -317,8 +332,8 @@ function Report({ meta, bolumler = [], donemler = [] }) {
       { label: 'BÖLÜM SAYISI', value: deptSet.size, sub: 'Kapsanan bölüm', tone: 'tone-amber', icon: 'chart' }
     ];
   } else if (type === 'bolum') {
-    const totStu = data.reduce((acc, r) => acc + Number(r.OgrenciSayisi || 0), 0);
-    const totCrs = data.reduce((acc, r) => acc + Number(r.DersSayisi || 0), 0);
+    const totStu = data.reduce((acc, r) => acc + Number(r.ToplamOgrenciSayisi ?? r.OgrenciSayisi ?? 0), 0);
+    const totCrs = data.reduce((acc, r) => acc + Number(r.ToplamDersSayisi ?? r.DersSayisi ?? 0), 0);
     summaryCards = [
       { label: 'TOPLAM BÖLÜM', value: data.length, sub: 'Akademik bölüm', tone: 'tone-blue', icon: 'school' },
       { label: 'TOPLAM ÖĞRENCİ', value: totStu, sub: 'Bölümlere dağılım', tone: 'tone-indigo', icon: 'users' },
@@ -326,9 +341,13 @@ function Report({ meta, bolumler = [], donemler = [] }) {
       { label: 'DURUM', value: loading ? 'Yükleniyor' : 'Güncel', sub: 'Canlı özet', tone: 'tone-amber', icon: 'chart' }
     ];
   } else if (type === 'ders-basari') {
-    const totPass = data.reduce((acc, r) => acc + Number(r.Gecen || 0), 0);
-    const totFail = data.reduce((acc, r) => acc + Number(r.Kalan || 0), 0);
-    const avgs = data.map(r => Number(r.Ortalama)).filter(v => Number.isFinite(v));
+    const totPass = data.reduce((acc, r) => acc + Number(r.GecenOgrenciSayisi ?? r.Gecen ?? 0), 0);
+    const totFail = data.reduce((acc, r) => acc + Number(r.KalanOgrenciSayisi ?? r.Kalan ?? 0), 0);
+    const avgs = data
+      .map(r => r.GenelOrtalama ?? r.Ortalama)
+      .filter(v => v !== null && v !== undefined && v !== '')
+      .map(v => Number(v))
+      .filter(v => Number.isFinite(v));
     const overall = avgs.length ? (avgs.reduce((a, b) => a + b, 0) / avgs.length).toFixed(1) : '—';
     summaryCards = [
       { label: 'ANALİZ EDİLEN DERS', value: data.length, sub: 'Ders sayısı', tone: 'tone-blue', icon: 'book' },
@@ -500,7 +519,7 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
       load();
       if (slug === 'donem' && onMetaChanged) onMetaChanged();
     } catch (e) {
-      E(e.response?.data || 'Kayıt eklenemedi. Zorunlu alan ve ilişkileri kontrol edin.');
+      E(extractApiError(e, 'Kayıt eklenemedi. Zorunlu alan ve ilişkileri kontrol edin.'));
     }
   }
   async function edit(row) {
@@ -701,7 +720,7 @@ function Crud({ bolumler, donemler, aktifDonem, onMetaChanged }) {
               </label>
               <label>
                 Kayıt Tarihi (Salt Okunur)
-                <input name="KayitTarihi" value={String(renderCell('KayitTarihi', editModal.KayitTarihi) ?? '')} readOnly disabled className="modal-readonly" />
+                <input name="KayitTarihi" value={editModal.KayitTarihi ? formatDate(editModal.KayitTarihi) : '—'} readOnly disabled className="modal-readonly" />
               </label>
               <label>
                 Öğrenci No *
@@ -876,6 +895,17 @@ function Users() {
     }
   }
 
+  async function toggleActive(r) {
+    M(''); setOkMsg('');
+    try {
+      await api.patch(`/kullanicilar/${r.KullaniciID}/aktif`);
+      setOkMsg(`"${r.KullaniciAdi}" kullanıcısının durumu güncellendi.`);
+      await load();
+    } catch (ex) {
+      M(extractApiError(ex, 'Kullanıcı durumu güncellenemedi.'));
+    }
+  }
+
   async function openPermissions(user) {
     setPermUser(user);
     setPermErr('');
@@ -945,7 +975,7 @@ function Users() {
       <div className="tablewrap">
         <Grid rows={rows} keys={rows[0] ? Object.keys(rows[0]) : []} actions={r => <>
           <button type="button" className="btn-sm btn-outline" onClick={() => openPermissions(r)}>Yetkiler</button>
-          <button type="button" className="btn-sm btn-outline" onClick={async () => { await api.patch(`/kullanicilar/${r.KullaniciID}/aktif`); load(); }}>{r.Aktif ? 'Pasifleştir' : 'Etkinleştir'}</button>
+          <button type="button" className="btn-sm btn-outline" onClick={() => toggleActive(r)}>{r.Aktif ? 'Pasifleştir' : 'Etkinleştir'}</button>
           <button type="button" className="btn-sm btn-danger" onClick={() => removeUser(r)}>Sil</button>
         </>} />
       </div>

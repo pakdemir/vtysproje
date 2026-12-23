@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { api, formatDate, formatSaat, getAuthState, Icon, logoutSession, renderCell } from './api.jsx';
+import { api, formatDate, formatSaat, getAuthState, Icon, logoutSession, renderCell, setAuthSession } from './api.jsx';
 import { formatGanoDisplay } from './ganoUtils.js';
+import { validateStudentPassword } from './StudentPasswordModal.jsx';
 
 const studentNav = [
   { to: '/ogrenci', label: 'Ana Sayfa', icon: 'home', end: true },
@@ -228,7 +229,7 @@ export function StudentHome({ summary, onRefresh }) {
   );
 }
 
-function StudentProfile({ onUpdated }) {
+export function StudentProfile({ onUpdated, apiClient = api } = {}) {
   const [profil, setProfil] = useState(null);
   const [email, setEmail] = useState('');
   const [telefon, setTelefon] = useState('');
@@ -245,7 +246,7 @@ function StudentProfile({ onUpdated }) {
 
   async function load() {
     try {
-      const r = await api.get('/me/profil');
+      const r = await apiClient.get('/me/profil');
       setProfil(r.data);
       setEmail(r.data.Email || '');
       setTelefon(r.data.Telefon || '');
@@ -260,7 +261,7 @@ function StudentProfile({ onUpdated }) {
     e.preventDefault();
     setContactErr(''); setContactMsg(''); setSavingContact(true);
     try {
-      const r = await api.put('/me/profil', { email, telefon });
+      const r = await apiClient.put('/me/profil', { email, telefon });
       setContactMsg(r.data?.mesaj || 'İletişim bilgileriniz güncellendi.');
       await load();
       if (onUpdated) onUpdated();
@@ -274,11 +275,17 @@ function StudentProfile({ onUpdated }) {
   async function savePassword(e) {
     e.preventDefault();
     setPwErr(''); setPwMsg('');
-    if (newPw.length < 8) { setPwErr('Yeni parola en az 8 karakter olmalıdır.'); return; }
-    if (newPw !== repPw) { setPwErr('Yeni parola tekrarı eşleşmiyor.'); return; }
+    const validation = validateStudentPassword(newPw, repPw);
+    if (!validation.valid) { setPwErr(validation.error); return; }
     setSavingPw(true);
     try {
-      const r = await api.post('/auth/sifre-degistir', { mevcutSifre: curPw, yeniSifre: newPw });
+      const r = await apiClient.post('/auth/sifre-degistir', { mevcutSifre: curPw, yeniSifre: newPw });
+      const auth = getAuthState();
+      setAuthSession({
+        ...auth,
+        token: r.data?.token || auth.token,
+        mustChangePassword: false
+      });
       setPwMsg(r.data?.mesaj || 'Parolanız güncellendi.');
       setCurPw(''); setNewPw(''); setRepPw('');
     } catch (ex) {

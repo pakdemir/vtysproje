@@ -10,6 +10,7 @@ using Dapper;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Data.SqlClient;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
 using OBS.Api.Academic;
 using OBS.Api.Security;
@@ -22,7 +23,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
 builder.WebHost.UseUrls("http://localhost:5280");
 builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins("http://localhost:5273").AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
-var key=builder.Configuration["Jwt:Key"]!;
+var key = JwtKeyResolver.ResolveSigningKey(builder.Configuration, builder.Environment.EnvironmentName);
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(o=>
 {
     o.TokenValidationParameters=new TokenValidationParameters{ValidateIssuer=true,ValidateAudience=true,ValidateLifetime=true,ValidateIssuerSigningKey=true,ValidIssuer=builder.Configuration["Jwt:Issuer"],ValidAudience=builder.Configuration["Jwt:Audience"],IssuerSigningKey=new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))};
@@ -48,14 +49,15 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJw
             var state = await db.QuerySingleOrDefaultAsync<(bool Aktif, int TokenVersion)?>(
                 "SELECT Aktif, ISNULL(TokenVersion, 1) AS TokenVersion FROM dbo.KULLANICI WHERE KullaniciID = @uid",
                 new { uid });
-            if (state is null || !state.Value.Aktif)
+            if (state is null)
             {
                 context.Fail("Kullanıcı hesabı pasif veya bulunamadı.");
                 return;
             }
-            if (int.TryParse(verStr, out var claimVer) && state.Value.TokenVersion != claimVer)
+            var decision = TokenVersionValidator.Validate(verStr, state.Value.Aktif, state.Value.TokenVersion);
+            if (!decision.IsValid)
             {
-                context.Fail("Oturum sürümü geçersiz kılındı. Lütfen yeniden giriş yapın.");
+                context.Fail(decision.FailureReason ?? "Oturum doğrulaması başarısız.");
             }
         }
     };
@@ -115,6 +117,12 @@ builder.Services.AddScoped<IStudentPasswordRepository, SqlStudentPasswordReposit
 builder.Services.AddScoped<IAuditLogWriter, SqlAuditLogWriter>();
 builder.Services.AddScoped<AuthenticationService>();
 builder.Services.AddScoped<AdminStudentPasswordService>();
+builder.Services.AddScoped<IStartupAccountRepository, SqlStartupAccountRepository>();
+builder.Services.AddScoped<StartupAccountSeeder>();
+builder.Services.AddScoped<IUserCreationRepository, SqlUserCreationRepository>();
+builder.Services.AddScoped<UserCreationService>();
+builder.Services.AddScoped<IStudentValidationRepository, SqlStudentValidationRepository>();
+builder.Services.AddScoped<StudentCrudValidator>();
 builder.Services.AddScoped<IGanoRepository, SqlGanoRepository>();
 builder.Services.AddScoped<GanoCalculationService>();
 var app=builder.Build();
@@ -157,52 +165,28 @@ app.MapGet("/api/health/database", async () =>
     }
 });
 SqlConnection Db()=>new(builder.Configuration.GetConnectionString("OBSDB"));
-async Task<UserAccount?> FindUserByUsername(SqlConnection db, string normalizedUsername)
-{
-    if (string.IsNullOrEmpty(normalizedUsername)) return null;
-    return await db.QueryFirstOrDefaultAsync<UserAccount>(@"
-        SELECT TOP 1 KullaniciID, KullaniciAdi, SifreHash, Rol, Aktif, CONVERT(bit, ISNULL(MustChangePassword, 0)) AS MustChangePassword, OgrenciID, ISNULL(TokenVersion, 1) AS TokenVersion
-        FROM dbo.KULLANICI
-        WHERE LTRIM(RTRIM(KullaniciAdi)) COLLATE Turkish_CI_AS = @username
-           OR LTRIM(RTRIM(KullaniciAdi)) COLLATE Latin1_General_CI_AS = @username
-        ORDER BY CASE WHEN KullaniciAdi = @username THEN 0 ELSE 1 END, KullaniciID",
-        new { username = normalizedUsername });
-}
-async Task EnsureAccount(string username, string password, string role)
-{
-    var normalizedUsername = PasswordService.NormalizeUsername(username);
-    var normalizedPassword = PasswordService.NormalizePassword(password);
-    using var db = Db();
-    var user = await FindUserByUsername(db, normalizedUsername);
-    var passwordMatches = user is not null && PasswordService.VerifyPassword(normalizedPassword, user.SifreHash);
-
-    if (user is null)
-    {
-        await db.ExecuteAsync("INSERT dbo.KULLANICI(KullaniciAdi,SifreHash,Rol,Aktif) VALUES(@username,@hash,@role,1)",
-            new { username = normalizedUsername, hash = PasswordService.HashPassword(normalizedPassword), role });
-    }
-    else if (!passwordMatches || !string.Equals(user.Rol, role, StringComparison.Ordinal) || !user.Aktif || (user.SifreHash?.Length ?? 0) == 64)
-    {
-        await db.ExecuteAsync("UPDATE dbo.KULLANICI SET SifreHash=@hash,Rol=@role,Aktif=1 WHERE KullaniciID=@id",
-            new { id = user.KullaniciID, hash = PasswordService.HashPassword(normalizedPassword), role });
-    }
-}
-
 try
 {
-    using var metaDb = Db();
+    await using var metaDb = Db();
+    await metaDb.OpenAsync();
     var roleConstraint = await metaDb.ExecuteScalarAsync<string?>(
         "SELECT definition FROM sys.check_constraints WHERE parent_object_id = OBJECT_ID(N'dbo.KULLANICI') AND name = N'CK_KULLANICI_Rol'") ?? string.Empty;
     var staffRole = roleConstraint.Contains("'Staff'", StringComparison.OrdinalIgnoreCase) ? "Staff" : "Kullanici";
 
-    await EnsureAccount("admin", "Admin123!", "Admin");
-    await EnsureAccount("kullanici", "Admin123!", staffRole);
-    using var rightsDb = Db();
+    using (var scope = app.Services.CreateScope())
+    {
+        var seeder = scope.ServiceProvider.GetRequiredService<StartupAccountSeeder>();
+        await seeder.EnsureAccountExistsAsync("admin", "Admin123!", "Admin");
+        await seeder.EnsureAccountExistsAsync("kullanici", "Admin123!", staffRole);
+    }
+
+    await using var rightsDb = Db();
+    await rightsDb.OpenAsync();
     await rightsDb.ExecuteAsync("MERGE dbo.KULLANICI_YETKI AS t USING (SELECT k.KullaniciID,v.TabloAdi FROM dbo.KULLANICI k CROSS JOIN (VALUES(N'OGRENCI'),(N'AKADEMISYEN'),(N'FAKULTE'),(N'BOLUM'),(N'DERS'),(N'DONEM'),(N'DERS_PROGRAMI'),(N'DERS_KAYIT')) v(TabloAdi) WHERE k.KullaniciAdi=N'kullanici') s ON t.KullaniciID=s.KullaniciID AND t.TabloAdi=s.TabloAdi WHEN NOT MATCHED THEN INSERT(KullaniciID,TabloAdi,Okuma,Ekleme,Guncelleme,Silme) VALUES(s.KullaniciID,s.TabloAdi,1,1,0,0);");
 }
 catch (Exception ex)
 {
-    app.Logger.LogError(ex, "Örnek kullanıcılar hazırlanamadı. SQL Server bağlantısını ve OBSDB şemasını kontrol edin.");
+    app.Logger.LogError(ex, "Başlangıç hesap denetimi tamamlanamadı. SQL Server bağlantısını ve OBSDB şemasını kontrol edin.");
 }
 string CreateJwtToken(UserAccount user, int tokenVersion)
 {
@@ -229,8 +213,7 @@ static void AppendAuthCookie(HttpContext ctx, string token) =>
         HttpOnly = true,
         SameSite = SameSiteMode.Lax,
         Secure = ctx.Request.IsHttps,
-        Path = "/",
-        Expires = DateTimeOffset.UtcNow.AddHours(8)
+        Path = "/"
     });
 async Task<IResult> HandleLogin(Login req, HttpContext httpCtx, AuthenticationService authService)
 {
@@ -605,12 +588,18 @@ app.MapPost("/api/export/{format}", (string format, List<Dictionary<string, obje
     return Results.BadRequest(new { hata = "Desteklenen dışa aktarma biçimleri: pdf, xlsx, csv." });
 }).RequireAuthorization("StaffOrAdmin");
 app.MapGet("/api/kullanicilar",async()=>{using var d=Db();return Results.Ok(await d.QueryAsync("SELECT KullaniciID,KullaniciAdi,Rol,Aktif FROM dbo.KULLANICI"));}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-app.MapPost("/api/kullanicilar",async(LoginCreate req)=>{if(string.IsNullOrWhiteSpace(req.KullaniciAdi)||string.IsNullOrWhiteSpace(req.Sifre)||req.Rol is not("Admin" or "Staff" or "Student"))return Results.BadRequest(new{hata="Kullanıcı adı, parola ve geçerli rol (Admin, Staff, Student) girin."});using var d=Db();var insertSql=req.Rol=="Student"?"INSERT dbo.KULLANICI(KullaniciAdi,SifreHash,Rol,MustChangePassword) VALUES(@k,@h,@r,1); SELECT CAST(SCOPE_IDENTITY() AS int)":"INSERT dbo.KULLANICI(KullaniciAdi,SifreHash,Rol) VALUES(@k,@h,@r); SELECT CAST(SCOPE_IDENTITY() AS int)";var id=await d.ExecuteScalarAsync<int>(insertSql,new{k=req.KullaniciAdi.Trim(),h=PasswordService.HashPassword(req.Sifre),r=req.Rol});return Results.Ok(new{KullaniciID=id});}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
+app.MapPost("/api/kullanicilar", async (LoginCreate req, UserCreationService userCreationService) =>
+{
+    var outcome = await userCreationService.CreateAsync(req.KullaniciAdi, req.Sifre, req.Rol, req.OgrenciID);
+    if (!outcome.Succeeded)
+        return Results.Json(new { hata = outcome.ErrorMessage ?? "Kullanıcı oluşturulamadı." }, statusCode: outcome.StatusCode);
+    return Results.Ok(new { KullaniciID = outcome.KullaniciID });
+}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapPatch("/api/kullanicilar/{id:int}/aktif",async(int id)=>{using var d=Db();await d.ExecuteAsync("UPDATE dbo.KULLANICI SET Aktif=1-Aktif WHERE KullaniciID=@id",new{id});return Results.Ok();}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapDelete("/api/kullanicilar/{id:int}",async(int id)=>{using var d=Db();await d.ExecuteAsync("DELETE dbo.KULLANICI WHERE KullaniciID=@id",new{id});return Results.Ok();}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapGet("/api/kullanicilar/{id:int}/yetkiler",async(int id)=>{using var d=Db();return Results.Ok(await d.QueryAsync("SELECT TabloAdi,Okuma,Ekleme,Guncelleme,Silme FROM dbo.KULLANICI_YETKI WHERE KullaniciID=@id",new{id}));}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
 app.MapPut("/api/kullanicilar/{id:int}/yetkiler",async(int id,List<RightInput> rights)=>{await using var d=Db();await d.OpenAsync();using var tx=d.BeginTransaction();foreach(var r in rights)await d.ExecuteAsync("MERGE dbo.KULLANICI_YETKI AS t USING(SELECT @id KullaniciID,@tab TabloAdi) s ON s.KullaniciID=t.KullaniciID AND s.TabloAdi=t.TabloAdi WHEN MATCHED THEN UPDATE SET Okuma=@o,Ekleme=@e,Guncelleme=@g,Silme=@s WHEN NOT MATCHED THEN INSERT(KullaniciID,TabloAdi,Okuma,Ekleme,Guncelleme,Silme) VALUES(@id,@tab,@o,@e,@g,@s);",new{id,tab=r.TabloAdi,o=r.Okuma,e=r.Ekleme,g=r.Guncelleme,s=r.Silme},tx);tx.Commit();return Results.Ok();}).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-var tables=new Dictionary<string,(string table,string id,string cols)>(StringComparer.OrdinalIgnoreCase){["ogrenci"]=("OGRENCI","OgrenciID","OgrenciNo,BolumID,Ad,Soyad,Email,Telefon,Adres,Sinif"),["akademisyen"]=("AKADEMISYEN","AkademisyenID","BolumID,Ad,Soyad,Unvan,Email"),["fakulte"]=("FAKULTE","FakulteID","FakulteAdi"),["bolum"]=("BOLUM","BolumID","FakulteID,BolumAdi"),["ders"]=("DERS","DersID","BolumID,DersKodu,DersAdi,AKTS,Kredi"),["donem"]=("DONEM","DonemID","AkademikYil,Yil,Yariyil,BaslangicTarihi,BitisTarihi,Aktif"),["dersprogrami"]=("DERS_PROGRAMI","ProgramID","DersID,Derslik,AkademisyenID,DonemID,Gun,Saat,BitisSaati"),["derskayit"]=("DERS_KAYIT","KayitID","OgrenciID,DersID,VizeNotu,FinalNotu")};
+var tables=new Dictionary<string,(string table,string id,string cols)>(StringComparer.OrdinalIgnoreCase){["ogrenci"]=("OGRENCI","OgrenciID","OgrenciNo,BolumID,Ad,Soyad,Email,Telefon,Adres,Sinif"),["akademisyen"]=("AKADEMISYEN","AkademisyenID","BolumID,Ad,Soyad,Unvan,Email"),["fakulte"]=("FAKULTE","FakulteID","FakulteAdi"),["bolum"]=("BOLUM","BolumID","FakulteID,BolumAdi"),["ders"]=("DERS","DersID","BolumID,DersKodu,DersAdi,AKTS,Kredi"),["donem"]=("DONEM","DonemID","AkademikYil,Yil,Yariyil,BaslangicTarihi,BitisTarihi,Aktif"),["dersprogrami"]=("DERS_PROGRAMI","ProgramID","DersID,Derslik,AkademisyenID,DonemID,Gun,Saat,BitisSaati"),["derskayit"]=("DERS_KAYIT","KayitID","OgrenciID,DersID,DonemID,VizeNotu,FinalNotu")};
 app.MapGet("/api/crud/{name}", async (string name, int? donemId, HttpContext ctx) =>
 {
     if (!tables.TryGetValue(name, out var t)) return Results.BadRequest();
@@ -640,43 +629,75 @@ app.MapGet("/api/crud/{name}/export-csv", async (string name, HttpContext ctx) =
         .ToList();
     return Results.File(BuildCsvBytes(dicts), "text/csv; charset=utf-8", $"{name}.csv");
 }).RequireAuthorization("StaffOrAdmin");
-static object? UnwrapJsonValue(object? val)
+app.MapPost("/api/crud/{name}", async (string name, Dictionary<string, object?> body, HttpContext ctx, StudentCrudValidator studentValidator) =>
 {
-    if (val is null) return null;
-    if (val is JsonElement je)
+    if (!tables.TryGetValue(name, out var t)) return Results.BadRequest(new { hata = "Geçersiz tablo adı." });
+    if (!await Allowed(ctx, t.table, "Ekleme")) return Results.Forbid();
+
+    if (name.Equals("ogrenci", StringComparison.OrdinalIgnoreCase))
     {
-        return je.ValueKind switch
-        {
-            JsonValueKind.Null or JsonValueKind.Undefined => null,
-            JsonValueKind.String => je.GetString(),
-            JsonValueKind.Number => je.TryGetInt32(out var i) ? i : (je.TryGetDecimal(out var dec) ? dec : je.GetDouble()),
-            JsonValueKind.True => true,
-            JsonValueKind.False => false,
-            _ => je.ToString()
-        };
+        var validation = await studentValidator.ValidateAsync(body, existing: null);
+        if (!validation.IsValid || validation.Data is null)
+            return Results.Json(new { hata = validation.ErrorMessage ?? "Geçersiz öğrenci verisi." }, statusCode: validation.StatusCode);
+
+        await using var ogrDb = Db();
+        await ogrDb.OpenAsync();
+        var v = validation.Data;
+        var newId = await ogrDb.ExecuteScalarAsync<int>(@"
+            INSERT INTO dbo.OGRENCI (OgrenciNo, BolumID, Ad, Soyad, Email, Telefon, Adres, Sinif)
+            VALUES (@OgrenciNo, @BolumID, @Ad, @Soyad, @Email, @Telefon, @Adres, @Sinif);
+            SELECT CAST(SCOPE_IDENTITY() AS int);",
+            new { v.OgrenciNo, v.BolumID, v.Ad, v.Soyad, v.Email, v.Telefon, v.Adres, v.Sinif });
+        return Results.Ok(new { id = newId });
     }
-    return val;
-}
-static bool TryGetField(Dictionary<string, object?> body, string key, out object? value)
-{
-    foreach (var kv in body)
+
+    if (name.Equals("derskayit", StringComparison.OrdinalIgnoreCase))
     {
-        if (kv.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+        var plan = DersKayitCrudHelper.BuildInsertPlan(body);
+        if (!plan.IsValid || plan.Sql is null || plan.MatchedColumns is null)
+            return Results.BadRequest(new { hata = plan.ErrorMessage ?? "Geçersiz ders kayıt verisi." });
+
+        await using var dkDb = Db();
+        await dkDb.OpenAsync();
+        var dkArgs = new DynamicParameters();
+        foreach (var (col, val) in plan.MatchedColumns) dkArgs.Add(col, val);
+        dkArgs.Add("LookupOgrenciID", plan.OgrenciID);
+        dkArgs.Add("LookupDersID", plan.DersID);
+        dkArgs.Add("LookupDonemID", plan.DonemID);
+        dkArgs.Add("VizeNotu", plan.MatchedColumns.FirstOrDefault(x => x.Column == "VizeNotu").Value);
+        dkArgs.Add("FinalNotu", plan.MatchedColumns.FirstOrDefault(x => x.Column == "FinalNotu").Value);
+        try
         {
-            value = UnwrapJsonValue(kv.Value);
-            return true;
+            var kayitId = await dkDb.ExecuteScalarAsync<int?>(plan.Sql, dkArgs);
+            return kayitId.HasValue
+                ? Results.Ok(new { id = kayitId.Value })
+                : Results.Problem("Ders kaydı oluşturuldu ancak KayitID alınamadı.", statusCode: StatusCodes.Status500InternalServerError);
+        }
+        catch (SqlException ex) when (ex.Number is 51001 or 51002)
+        {
+            return Results.BadRequest(new { hata = ex.Number == 51001
+                ? "Aktif dönem bulunamadı; DonemID açıkça gönderilmelidir."
+                : "Gönderilen DonemID veritabanında bulunamadı." });
         }
     }
-    value = null;
-    return false;
-}
-static string? ToTrimmedString(object? val)
-{
-    var s = val?.ToString()?.Trim();
-    return string.IsNullOrEmpty(s) ? null : s;
-}
-app.MapPost("/api/crud/{name}",async(string name,Dictionary<string,object?> body,HttpContext ctx)=>{if(!tables.TryGetValue(name,out var t))return Results.BadRequest();if(!await Allowed(ctx,t.table,"Ekleme"))return Results.Forbid();using var d=Db();var cols=t.cols.Split(',').Where(c=>body.ContainsKey(c)).ToArray();if(cols.Length==0)return Results.BadRequest("Alan bulunamadı.");var args=new DynamicParameters();foreach(var c in cols)args.Add(c,UnwrapJsonValue(body[c]));if(name.Equals("derskayit",StringComparison.OrdinalIgnoreCase)){var dkSql=$"INSERT dbo.{t.table} ({string.Join(',',cols)}) VALUES ({string.Join(',',cols.Select(c=>"@"+c))}); SELECT KayitID FROM dbo.DERS_KAYIT WHERE OgrenciID=@OgrenciID AND DersID=@DersID";return Results.Ok(new{id=await d.ExecuteScalarAsync<int?>(dkSql,args)??0});}var sql=$"INSERT dbo.{t.table} ({string.Join(',',cols)}) VALUES ({string.Join(',',cols.Select(c=>"@"+c))}); SELECT CAST(SCOPE_IDENTITY() AS int)";return Results.Ok(new{id=await d.ExecuteScalarAsync<int>(sql,args)});}).RequireAuthorization("StaffOrAdmin");
-app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<string, object?> body, HttpContext ctx) =>
+
+    var matched = new List<(string Col, object? Val)>();
+    foreach (var c in t.cols.Split(','))
+    {
+        if (StudentCrudValidator.TryGetField(body, c, out var v))
+            matched.Add((c, v));
+    }
+    if (matched.Count == 0) return Results.BadRequest(new { hata = "Alan bulunamadı." });
+
+    await using var d = Db();
+    await d.OpenAsync();
+    var args = new DynamicParameters();
+    foreach (var (col, val) in matched) args.Add(col, val);
+
+    var sql = $"INSERT dbo.{t.table} ({string.Join(',', matched.Select(x => x.Col))}) VALUES ({string.Join(',', matched.Select(x => "@" + x.Col))}); SELECT CAST(SCOPE_IDENTITY() AS int)";
+    return Results.Ok(new { id = await d.ExecuteScalarAsync<int>(sql, args) });
+}).RequireAuthorization("StaffOrAdmin");
+app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<string, object?> body, HttpContext ctx, StudentCrudValidator studentValidator) =>
 {
     if (!tables.TryGetValue(name, out var t)) return Results.BadRequest();
     if (!await Allowed(ctx, t.table, "Guncelleme")) return Results.Forbid();
@@ -685,84 +706,17 @@ app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<s
     {
         await using var d = Db();
         await d.OpenAsync();
-        var current = await d.QuerySingleOrDefaultAsync<StudentEditRow>(
+        var current = await d.QuerySingleOrDefaultAsync<StudentExistingValues>(
             "SELECT OgrenciID, OgrenciNo, BolumID, Ad, Soyad, Email, Telefon, Adres, Sinif FROM dbo.OGRENCI WHERE OgrenciID = @id",
             new { id });
         if (current is null)
             return Results.NotFound(new { hata = "Öğrenci kaydı bulunamadı." });
 
-        var ogrenciNo = TryGetField(body, "OgrenciNo", out var rawNo) ? (ToTrimmedString(rawNo) ?? string.Empty) : current.OgrenciNo;
-        if (!Regex.IsMatch(ogrenciNo, @"^231002\d{3}$"))
-            return Results.BadRequest(new { hata = "Öğrenci numarası 231002 önekiyle başlayan 9 haneli rakam olmalıdır." });
+        var validation = await studentValidator.ValidateAsync(body, current);
+        if (!validation.IsValid || validation.Data is null)
+            return Results.Json(new { hata = validation.ErrorMessage ?? "Geçersiz öğrenci verisi." }, statusCode: validation.StatusCode);
 
-        int bolumId = current.BolumID;
-        if (TryGetField(body, "BolumID", out var rawBolum))
-        {
-            if (rawBolum is null || !int.TryParse(rawBolum.ToString()?.Trim(), out bolumId) || bolumId <= 0)
-                return Results.BadRequest(new { hata = "Geçerli bir Bölüm ID giriniz." });
-        }
-        var bolumExists = await d.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.BOLUM WHERE BolumID = @bolumId", new { bolumId });
-        if (bolumExists == 0)
-            return Results.BadRequest(new { hata = "Seçilen Bölüm ID veritabanında bulunamadı." });
-
-        var ad = TryGetField(body, "Ad", out var rawAd) ? (ToTrimmedString(rawAd) ?? string.Empty) : current.Ad;
-        if (string.IsNullOrEmpty(ad) || ad.Length > 60)
-            return Results.BadRequest(new { hata = "Ad alanı zorunludur (en fazla 60 karakter)." });
-
-        var soyad = TryGetField(body, "Soyad", out var rawSoyad) ? (ToTrimmedString(rawSoyad) ?? string.Empty) : current.Soyad;
-        if (string.IsNullOrEmpty(soyad) || soyad.Length > 60)
-            return Results.BadRequest(new { hata = "Soyad alanı zorunludur (en fazla 60 karakter)." });
-
-        var email = TryGetField(body, "Email", out var rawEmail) ? (ToTrimmedString(rawEmail) ?? string.Empty) : current.Email;
-        if (string.IsNullOrEmpty(email) || email.Length > 160 || !Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
-            return Results.BadRequest(new { hata = "Geçerli bir e-posta adresi giriniz." });
-
-        string? telefon = current.Telefon;
-        if (TryGetField(body, "Telefon", out var rawTel))
-        {
-            telefon = ToTrimmedString(rawTel);
-            if (telefon is not null && !Regex.IsMatch(telefon, @"^05\d{9}$"))
-                return Results.BadRequest(new { hata = "Telefon numarası 05 ile başlayan 11 haneli rakam olmalı veya boş bırakılmalıdır." });
-        }
-
-        string? adres = current.Adres;
-        if (TryGetField(body, "Adres", out var rawAdres))
-        {
-            adres = ToTrimmedString(rawAdres);
-            if (adres is not null && adres.Length > 300)
-                return Results.BadRequest(new { hata = "Adres en fazla 300 karakter olabilir." });
-        }
-
-        byte? sinif = current.Sinif;
-        if (TryGetField(body, "Sinif", out var rawSinif))
-        {
-            var sinifStr = ToTrimmedString(rawSinif);
-            if (sinifStr is null)
-                sinif = null;
-            else if (!byte.TryParse(sinifStr, out var parsedSinif) || parsedSinif < 1 || parsedSinif > 6)
-                return Results.BadRequest(new { hata = "Sınıf 1 ile 6 arasında bir sayı olmalıdır." });
-            else
-                sinif = parsedSinif;
-        }
-
-        var noConflictStudent = await d.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM dbo.OGRENCI WHERE OgrenciNo = @ogrenciNo AND OgrenciID <> @id",
-            new { ogrenciNo, id });
-        if (noConflictStudent > 0)
-            return Results.Conflict(new { hata = "Bu öğrenci numarası başka bir öğrencide zaten kullanılıyor." });
-
-        var noConflictUser = await d.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM dbo.KULLANICI WHERE LTRIM(RTRIM(KullaniciAdi)) = @ogrenciNo AND (OgrenciID IS NULL OR OgrenciID <> @id)",
-            new { ogrenciNo, id });
-        if (noConflictUser > 0)
-            return Results.Conflict(new { hata = "Bu öğrenci numarası başka bir kullanıcı hesabında zaten kullanılıyor." });
-
-        var emailConflict = await d.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM dbo.OGRENCI WHERE LOWER(Email) = LOWER(@email) AND OgrenciID <> @id",
-            new { email, id });
-        if (emailConflict > 0)
-            return Results.Conflict(new { hata = "Bu e-posta adresi başka bir öğrencide zaten kullanılıyor." });
-
+        var v = validation.Data;
         using var tx = d.BeginTransaction();
         await d.ExecuteAsync(@"
             UPDATE dbo.OGRENCI
@@ -775,18 +729,18 @@ app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<s
                 Adres     = @adres,
                 Sinif     = @sinif
             WHERE OgrenciID = @id",
-            new { ogrenciNo, bolumId, ad, soyad, email, telefon, adres, sinif, id }, tx);
+            new { ogrenciNo = v.OgrenciNo, bolumId = v.BolumID, ad = v.Ad, soyad = v.Soyad, email = v.Email, telefon = v.Telefon, adres = v.Adres, sinif = v.Sinif, id }, tx);
 
-        if (!string.Equals(current.OgrenciNo, ogrenciNo, StringComparison.Ordinal) ||
-            !string.Equals(current.Ad, ad, StringComparison.Ordinal) ||
-            !string.Equals(current.Soyad, soyad, StringComparison.Ordinal))
+        if (!string.Equals(current.OgrenciNo, v.OgrenciNo, StringComparison.Ordinal) ||
+            !string.Equals(current.Ad, v.Ad, StringComparison.Ordinal) ||
+            !string.Equals(current.Soyad, v.Soyad, StringComparison.Ordinal))
         {
             await d.ExecuteAsync(@"
                 UPDATE dbo.KULLANICI
                 SET KullaniciAdi = @ogrenciNo,
                     AdSoyad      = @adSoyad
                 WHERE OgrenciID = @id AND Rol = 'Student'",
-                new { ogrenciNo, adSoyad = $"{ad} {soyad}", id }, tx);
+                new { ogrenciNo = v.OgrenciNo, adSoyad = $"{v.Ad} {v.Soyad}", id }, tx);
         }
 
         tx.Commit();
@@ -794,13 +748,19 @@ app.MapPut("/api/crud/{name}/{id:int}", async (string name, int id, Dictionary<s
         return Results.Ok(updated);
     }
 
-    using var db = Db();
-    var cols = t.cols.Split(',').Where(c => body.ContainsKey(c)).ToArray();
-    if (cols.Length == 0) return Results.BadRequest(new { hata = "Güncellenecek alan bulunamadı." });
+    await using var db = Db();
+    await db.OpenAsync();
+    var matched = new List<(string Col, object? Val)>();
+    foreach (var c in t.cols.Split(','))
+    {
+        if (StudentCrudValidator.TryGetField(body, c, out var v))
+            matched.Add((c, v));
+    }
+    if (matched.Count == 0) return Results.BadRequest(new { hata = "Güncellenecek alan bulunamadı." });
     var args = new DynamicParameters();
     args.Add("id", id);
-    foreach (var c in cols) args.Add(c, UnwrapJsonValue(body[c]));
-    var n = await db.ExecuteAsync($"UPDATE dbo.{t.table} SET {string.Join(',', cols.Select(c => $"{c}=@{c}"))} WHERE {t.id}=@id", args);
+    foreach (var (col, val) in matched) args.Add(col, val);
+    var n = await db.ExecuteAsync($"UPDATE dbo.{t.table} SET {string.Join(',', matched.Select(x => $"{x.Col}=@{x.Col}"))} WHERE {t.id}=@id", args);
     return n > 0 ? Results.Ok() : Results.NotFound();
 }).RequireAuthorization("StaffOrAdmin");
 app.MapDelete("/api/crud/{name}/{id:int}",async(string name,int id,ClaimsPrincipal user,HttpContext ctx)=>{if(!tables.TryGetValue(name,out var t))return Results.BadRequest();if(!await Allowed(ctx,t.table,"Silme"))return Results.Forbid();using var d=Db();await d.ExecuteAsync("EXEC dbo.sp_SilmeIslemi @TabloAdi,@KayitID,@SilenKullanici",new{TabloAdi=t.table,KayitID=id,SilenKullanici=user.Identity?.Name});return Results.Ok();}).RequireAuthorization("StaffOrAdmin");
@@ -883,11 +843,13 @@ app.MapPost("/api/yedekten-don", async (RestoreReq req) =>
     }
     return Results.Ok(new { mesaj = $"Veritabanı '{fileName}' yedeğinden başarıyla geri yüklendi.", dosyaAdi = fileName, klasor = dir });
 }).RequireAuthorization("AdminOnly").RequireRateLimiting("AdminApiPolicy");
-app.MapPost("/api/ogrenci/import", async (HttpRequest request, HttpContext ctx) =>
+const long CsvMaxUploadBytes = 5 * 1024 * 1024;
+app.MapPost("/api/ogrenci/import", async (HttpRequest request, HttpContext ctx, StudentCrudValidator studentValidator) =>
 {
     if (!await Allowed(ctx, "OGRENCI", "Ekleme")) return Results.Forbid();
     if (!request.HasFormContentType) return Results.BadRequest(new { hata = "Dosya yükleme içeriği bekleniyor (multipart/form-data)." });
     var file = request.Form.Files.FirstOrDefault();
+    if (file is not null && file.Length > CsvMaxUploadBytes) return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
     if (file is null || file.Length == 0) return Results.BadRequest(new { hata = "Lütfen boş olmayan bir .csv veya .txt dosyası seçiniz." });
     var ext = Path.GetExtension(file.FileName).ToLowerInvariant();
     if (ext is not (".csv" or ".txt"))
@@ -899,27 +861,29 @@ app.MapPost("/api/ogrenci/import", async (HttpRequest request, HttpContext ctx) 
     if (lines.Count < 2)
         return Results.BadRequest(new { hata = "Dosya en az bir başlık satırı ve bir veri satırı içermelidir." });
 
-    var header = lines[0];
-    var defaultDelimiter = header.Contains('\t') ? '\t' : (header.Count(c => c == ';') >= header.Count(c => c == ',') ? ';' : ',');
-    using var db = Db();
+    var defaultDelimiter = CsvLineParser.DetectDelimiter(lines[0]);
+    await using var db = Db();
+    await db.OpenAsync();
     var ok = 0;
     var errors = new List<object>();
     for (var i = 1; i < lines.Count; i++)
     {
-        if (string.IsNullOrWhiteSpace(lines[i])) continue;
-        var sep = lines[i].Contains('\t') ? '\t' : (lines[i].Contains(';') && !lines[i].Contains(',') ? ';' : defaultDelimiter);
-        var p = lines[i].Split(sep);
-        if (p.Length < 6)
+        if (string.IsNullOrWhiteSpace(lines[i]))
+        {
+            errors.Add(new { satir = i + 1, hata = "Boş CSV satırı atlandı." });
+            continue;
+        }
+        if (!CsvLineParser.TryParseLine(lines[i], defaultDelimiter, out var p) || p.Length is < 6 or > 7)
         {
             errors.Add(new { satir = i + 1, hata = "6 alan bekleniyor (OgrenciNo;Ad;Soyad;Email;Telefon;BolumID)." });
             continue;
         }
-        var no = p[0].Trim().Trim('"');
-        var ad = p[1].Trim().Trim('"');
-        var soyad = p[2].Trim().Trim('"');
-        var email = p[3].Trim().Trim('"');
-        var tel = p[4].Trim().Trim('"');
-        var bolumStr = p[5].Trim().Trim('"');
+        var no = p[0];
+        var ad = p[1];
+        var soyad = p[2];
+        var email = p[3];
+        var tel = p[4];
+        var bolumStr = p[5];
         if (string.IsNullOrEmpty(no) || string.IsNullOrEmpty(ad) || string.IsNullOrEmpty(soyad) || !email.Contains('@'))
         {
             errors.Add(new { satir = i + 1, hata = "Zorunlu alanlar (OgrenciNo, Ad, Soyad, geçerli Email) eksik." });
@@ -930,28 +894,41 @@ app.MapPost("/api/ogrenci/import", async (HttpRequest request, HttpContext ctx) 
             errors.Add(new { satir = i + 1, hata = "BolumID pozitif bir tam sayı olmalıdır." });
             continue;
         }
+        var row = new Dictionary<string, object?>
+        {
+            ["OgrenciNo"] = no, ["Ad"] = ad, ["Soyad"] = soyad,
+            ["Email"] = email, ["Telefon"] = tel, ["BolumID"] = bolumId
+        };
+        if (p.Length == 7) row["Sinif"] = p[6];
+        var validation = await studentValidator.ValidateAsync(row);
+        if (!validation.IsValid || validation.Data is null)
+        {
+            errors.Add(new { satir = i + 1, hata = validation.ErrorMessage ?? "Öğrenci satırı geçersiz." });
+            continue;
+        }
+        var student = validation.Data;
         try
         {
             await db.ExecuteAsync(
-                "INSERT dbo.OGRENCI(OgrenciNo,Ad,Soyad,Email,Telefon,BolumID) VALUES(@no,@ad,@soyad,@email,@tel,@bolum)",
-                new { no, ad, soyad, email, tel = string.IsNullOrEmpty(tel) ? null : tel, bolum = bolumId });
+                "INSERT dbo.OGRENCI(OgrenciNo,Ad,Soyad,Email,Telefon,BolumID,Sinif) VALUES(@OgrenciNo,@Ad,@Soyad,@Email,@Telefon,@BolumID,@Sinif)",
+                student);
             ok++;
         }
         catch (Exception ex)
         {
-            errors.Add(new { satir = i + 1, hata = ex.Message });
+            app.Logger.LogWarning(ex, "CSV öğrenci içe aktarma satır {Satir} başarısız. OgrenciNo='{OgrenciNo}'", i + 1, no);
+            errors.Add(new { satir = i + 1, hata = ImportErrorMapper.ToSafeMessage(ex) });
         }
     }
     return Results.Ok(new { eklenen = ok, hatalar = errors });
-}).RequireAuthorization("StaffOrAdmin");
+}).RequireAuthorization("StaffOrAdmin").WithMetadata(new RequestSizeLimitAttribute(CsvMaxUploadBytes));
 app.Run();
 record Login(string? KullaniciAdi,string? Sifre);
 record ChangePasswordReq(string? MevcutSifre,string? YeniSifre);
 record AdminUpdateStudentPasswordReq(string? YeniSifre,string? YeniSifreTekrar,bool MustChangePassword = false);
 record StudentProfileUpdate(string? Email,string? Telefon);
-record LoginCreate(string KullaniciAdi,string Sifre,string Rol);
+record LoginCreate(string KullaniciAdi,string Sifre,string Rol,int? OgrenciID = null);
 record RightInput(string TabloAdi,bool Okuma,bool Ekleme,bool Guncelleme,bool Silme);
-record StudentEditRow(int OgrenciID,string OgrenciNo,int BolumID,string Ad,string Soyad,string Email,string? Telefon,string? Adres,byte? Sinif);
 record BackupReq(string? Klasor);
 record RestoreReq(string? DosyaAdi,string? Klasor = null);
 

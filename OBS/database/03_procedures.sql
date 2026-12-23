@@ -40,11 +40,17 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT *
-    FROM dbo.OGRENCI
-    WHERE (NULLIF(LTRIM(RTRIM(@Ad)),    N'') IS NULL OR Ad    LIKE N'%' + @Ad    + N'%')
-      AND (NULLIF(LTRIM(RTRIM(@Soyad)), N'') IS NULL OR Soyad LIKE N'%' + @Soyad + N'%')
-    ORDER BY Soyad, Ad;
+    SELECT
+        o.*,
+        b.BolumAdi,
+        f.FakulteID,
+        f.FakulteAdi
+    FROM dbo.OGRENCI o
+    LEFT JOIN dbo.BOLUM b ON b.BolumID = o.BolumID
+    LEFT JOIN dbo.FAKULTE f ON f.FakulteID = b.FakulteID
+    WHERE (NULLIF(LTRIM(RTRIM(@Ad)),    N'') IS NULL OR o.Ad    LIKE N'%' + @Ad    + N'%')
+      AND (NULLIF(LTRIM(RTRIM(@Soyad)), N'') IS NULL OR o.Soyad LIKE N'%' + @Soyad + N'%')
+    ORDER BY o.Soyad, o.Ad;
 END;
 GO
 
