@@ -1,4 +1,4 @@
-USE OBSDB;
+USE OBSDB; --öğrenci sayısını azalttık
 GO
 
 SET ANSI_NULLS ON;
