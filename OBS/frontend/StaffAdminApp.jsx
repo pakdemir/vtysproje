@@ -218,21 +218,6 @@ function Home({ aktifDonem }) {
         <div className="summary-sub">{c.sub}</div>
       </article>)}
     </section>
-    <article className="panel-card">
-      <div className="panel-card-head">
-        <h2>Hızlı Erişim — Raporlama ve Analiz</h2>
-        <span className="panel-chip">{reports.length} rapor hazır</span>
-      </div>
-      <div className="quick-links-grid">
-        {reports.map(r => <Link key={r.key} className="quick-link-card" to={'/rapor/' + r.key}>
-          <span className="quick-link-icon"><Icon name="chart" /></span>
-          <div>
-            <strong>{r.title}</strong>
-            <p>{r.desc}</p>
-          </div>
-        </Link>)}
-      </div>
-    </article>
   </>;
 }
 
